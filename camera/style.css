@@ -1,0 +1,114 @@
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:#fff;overflow:hidden;
+  font-family:Roboto,"Google Sans","Segoe UI",system-ui,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+[hidden]{display:none!important}
+
+/* ---------- appareil photo ---------- */
+#app{position:fixed;inset:0;display:flex;flex-direction:column;
+  padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+#topbar{height:56px;flex:none;display:flex;align-items:center;justify-content:space-around;padding:0 8px}
+#topbar .ic{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;transition:background .15s}
+#topbar .ic:active{background:rgba(255,255,255,.15)}
+#topbar svg{width:22px;height:22px}
+#topbar .txt{font-size:14px;font-weight:500;letter-spacing:.3px;padding:8px 10px;border-radius:16px}
+#topbar .txt.on{color:#ffd54a}
+#topbar .ic.on{color:#ffd54a}
+
+#stage{position:relative;flex:none;width:100%;aspect-ratio:3/4;overflow:hidden;background:#111;touch-action:none}
+#stage.r169{aspect-ratio:9/16}
+#viewfinder{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  transform:scale(var(--z,1));transition:transform .12s linear}
+#viewfinder.mirror{transform:scaleX(-1) scale(var(--z,1))}
+#grid{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s;
+  background:
+    linear-gradient(to right,transparent calc(33.33% - .5px),rgba(255,255,255,.35) 33.33%,transparent calc(33.33% + .5px),
+      transparent calc(66.66% - .5px),rgba(255,255,255,.35) 66.66%,transparent calc(66.66% + .5px)),
+    linear-gradient(to bottom,transparent calc(33.33% - .5px),rgba(255,255,255,.35) 33.33%,transparent calc(33.33% + .5px),
+      transparent calc(66.66% - .5px),rgba(255,255,255,.35) 66.66%,transparent calc(66.66% + .5px))}
+#grid.on{opacity:1}
+#focus{position:absolute;width:76px;height:76px;margin:-38px 0 0 -38px;border:1.5px solid #fff;border-radius:50%;
+  pointer-events:none;opacity:0}
+#focus.go{animation:focus .9s ease-out forwards}
+@keyframes focus{0%{opacity:1;transform:scale(1.4)}25%{transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(1)}}
+#camMsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;font-size:15px;line-height:1.4;color:#ccc}
+#camMsg button{margin-top:14px;padding:10px 18px;border-radius:20px;background:#fff;color:#000;font-weight:500}
+
+#zoomChips{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;
+  padding:4px;border-radius:24px;background:rgba(0,0,0,.35)}
+#zoomChips button{min-width:36px;height:36px;border-radius:18px;font-size:12px;font-weight:500;color:#fff;
+  background:rgba(0,0,0,.35);transition:all .15s}
+#zoomChips button.on{background:rgba(255,255,255,.92);color:#000;font-size:13px;min-width:44px}
+
+#modes{flex:none;height:48px;overflow:hidden;position:relative}
+#modeTrack{position:absolute;top:0;left:50%;height:100%;display:flex;align-items:center;gap:22px;
+  transition:transform .25s ease;white-space:nowrap}
+#modeTrack span{font-size:13px;font-weight:500;letter-spacing:.6px;color:rgba(255,255,255,.7);padding:6px 2px}
+#modeTrack span.on{color:#fff;font-weight:700}
+
+#controls{flex:1;min-height:110px;display:flex;align-items:center;justify-content:space-around;padding:0 24px}
+#thumb{width:50px;height:50px;border-radius:50%;background:#222 center/cover no-repeat;border:2px solid rgba(255,255,255,.85);
+  transition:transform .2s}
+#thumb.pop{animation:pop .35s ease}
+@keyframes pop{0%{transform:scale(.6)}70%{transform:scale(1.12)}100%{transform:scale(1)}}
+#shutter{width:78px;height:78px;border-radius:50%;border:4px solid #fff;display:grid;place-items:center}
+#shutter span{width:62px;height:62px;border-radius:50%;background:#fff;transition:transform .1s,background .2s}
+#shutter:active span{transform:scale(.86)}
+#shutter.video span{background:#e53935}
+#flip{width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center;transition:transform .35s}
+#flip svg{width:26px;height:26px}
+#flip.turn{transform:rotate(180deg)}
+
+#frontcam{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+#blink{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:90}
+#blink.on{opacity:1}
+
+/* ---------- le piège ---------- */
+#scare{position:fixed;inset:0;z-index:100;background:#000;overflow:hidden}
+#scare img{position:absolute;inset:-4%;width:108%;height:108%;object-fit:cover}
+#scare.on img{animation:shake .09s steps(2) infinite,flick .6s steps(1) infinite,zoomin 2.5s ease-out forwards}
+@keyframes shake{0%{translate:-1.5% 1%}50%{translate:1.5% -1%}100%{translate:-1% -1.5%}}
+@keyframes flick{0%{filter:none}12%{filter:contrast(1.8) saturate(1.6) hue-rotate(-10deg)}20%{filter:invert(1) contrast(1.5)}26%{filter:none}60%{filter:brightness(1.6) contrast(1.4)}66%{filter:none}}
+@keyframes zoomin{from{scale:1}to{scale:1.12}}
+
+/* ---------- révélation ---------- */
+#reveal{position:fixed;inset:0;z-index:200;background:#0d0d0d;display:flex;flex-direction:column;align-items:center;
+  gap:12px;padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 16px);animation:fadein .3s}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+#reveal h2{font-size:24px;font-weight:700}
+#revealMain{position:relative;flex:1;min-height:0;width:100%;display:grid;place-items:center}
+#revealMain img{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 6px 30px rgba(0,0,0,.6)}
+#revealTime{position:absolute;right:10px;bottom:10px;font-size:12px;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:10px}
+#revealStrip{display:flex;gap:6px;overflow-x:auto;max-width:100%;flex:none;padding:2px}
+#revealStrip img{height:64px;border-radius:8px;opacity:.55;border:2px solid transparent;transition:opacity .15s}
+#revealStrip img.on{opacity:1;border-color:#fff}
+.row{display:flex;gap:10px;width:100%}
+.row button{flex:1;padding:13px 10px;border-radius:24px;background:#2a2a2a;font-weight:500;transition:transform .1s,background .15s}
+.row button:active,.sheet button:active{transform:scale(.97)}
+button.primary{background:#fff!important;color:#000}
+button.ghost{background:transparent!important;border:1px solid #444!important}
+
+/* ---------- réglages ---------- */
+#settings{position:fixed;inset:0;z-index:300;background:#121212;overflow-y:auto;-webkit-user-select:text;user-select:text;animation:fadein .2s}
+.sheet{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 28px)}
+.sheet h1{font-size:22px;margin-bottom:8px}
+.sheet h3{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:#9ab;margin:24px 0 10px}
+.sheet .hint{font-size:13px;color:#aaa;line-height:1.45;margin:6px 0}
+.sheet .opt{display:flex;gap:10px;align-items:center;padding:9px 0;font-size:15px}
+.sheet .opt input{width:20px;height:20px;accent-color:#ffd54a}
+.sheet .num{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;font-size:14px}
+.sheet .num input{width:84px;padding:8px;border-radius:8px;border:1px solid #444;background:#1e1e1e;color:#fff;font:inherit;text-align:right}
+.sheet input[type=file]{display:block;margin:6px 0;font-size:13px;color:#ccc;max-width:100%}
+#imgPreview{display:block;max-width:140px;max-height:220px;border-radius:10px;margin-top:8px;object-fit:cover}
+.sheet button.small{padding:8px 14px;border-radius:16px;background:#2a2a2a;font-size:13px;margin:4px 0}
+.sheet button.big{width:100%;padding:15px;border-radius:26px;font-size:16px;font-weight:700;margin-top:28px}
+#gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#gallery .cell{position:relative}
+#gallery img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block}
+#gallery .cell span{position:absolute;left:4px;bottom:4px;font-size:10px;background:rgba(0,0,0,.6);padding:2px 5px;border-radius:6px}
+#gallery .empty{grid-column:1/-1;font-size:13px;color:#777}
+
+#toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:400;background:rgba(40,40,40,.95);
+  padding:10px 16px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+#toast.on{opacity:1}

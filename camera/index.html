@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Appareil photo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===== Faux appareil photo ===== -->
+<div id="app">
+  <header id="topbar">
+    <button class="ic" id="btnFlash" aria-label="Flash">
+      <svg viewBox="0 0 24 24"><path d="M7 2v11h3v9l7-12h-4l4-8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="1.6"/></svg>
+    </button>
+    <button class="ic" id="btnTimer" aria-label="Minuteur">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 9v4l3 2M9 2h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+    <button class="txt" id="btnRatio">3:4</button>
+    <button class="txt" id="btnHdr">HDR</button>
+    <button class="ic" id="btnGear" aria-label="Paramètres">
+      <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+    </button>
+  </header>
+
+  <main id="stage">
+    <video id="viewfinder" playsinline muted autoplay></video>
+    <div id="grid"></div>
+    <div id="focus"></div>
+    <div id="camMsg" hidden></div>
+    <div id="zoomChips">
+      <button data-z="1" class="on">1x</button>
+      <button data-z="2">2</button>
+      <button data-z="5">5</button>
+    </div>
+  </main>
+
+  <nav id="modes">
+    <div id="modeTrack">
+      <span data-m="nuit">NUIT</span>
+      <span data-m="portrait">PORTRAIT</span>
+      <span data-m="photo" class="on">PHOTO</span>
+      <span data-m="video">VIDÉO</span>
+      <span data-m="plus">PLUS</span>
+    </div>
+  </nav>
+
+  <footer id="controls">
+    <button id="thumb" aria-label="Galerie"></button>
+    <button id="shutter" aria-label="Prendre une photo"><span></span></button>
+    <button id="flip" aria-label="Changer de caméra">
+      <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18.5 3v4h-4M5.5 21v-4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </footer>
+</div>
+
+<!-- caméra selfie cachée (utilisée pour la capture) -->
+<video id="frontcam" playsinline muted autoplay></video>
+
+<div id="blink"></div>
+
+<!-- ===== Le piège ===== -->
+<div id="scare" hidden><img id="scareImg" alt=""></div>
+
+<!-- ===== Révélation ===== -->
+<section id="reveal" hidden>
+  <h2>Tu t'es fait avoir&nbsp;!</h2>
+  <div id="revealMain"><img id="revealImg" alt="Réaction"><span id="revealTime"></span></div>
+  <div id="revealStrip"></div>
+  <div class="row">
+    <button id="rvShare" class="primary">Partager</button>
+    <button id="rvSave">Enregistrer</button>
+  </div>
+  <div class="row">
+    <button id="rvAgain">Recommencer le piège</button>
+    <button id="rvSettings" class="ghost">Réglages</button>
+  </div>
+</section>
+
+<!-- ===== Réglages cachés ===== -->
+<section id="settings" hidden>
+  <div class="sheet">
+    <h1>Réglages du piège</h1>
+    <p class="hint" id="introHint">Accès plus tard : <b>appui long sur la roue crantée</b> en haut à droite. Une fois fermé, l'appli ressemble à un appareil photo normal.</p>
+
+    <h3>Image qui fait peur</h3>
+    <label class="opt"><input type="radio" name="img" value="auto"> Générée (visage horrible)</label>
+    <label class="opt"><input type="radio" name="img" value="custom"> Mon image</label>
+    <input type="file" id="fileImg" accept="image/*">
+    <img id="imgPreview" alt="">
+
+    <h3>Son et vibration</h3>
+    <label class="opt"><input type="checkbox" id="optSound"> Cri au déclenchement</label>
+    <label class="opt"><input type="checkbox" id="optCustomSound"> Utiliser mon son</label>
+    <input type="file" id="fileSound" accept="audio/*">
+    <button id="testSound" class="small">Tester le son</button>
+    <label class="opt"><input type="checkbox" id="optVibrate"> Vibration</label>
+    <p class="hint">Le volume suit le volume média du téléphone : monte-le avant de tendre le piège.</p>
+
+    <h3>Capture de la réaction</h3>
+    <label class="num">Délai après l'apparition de l'image <input type="number" id="optDelay" min="0" max="2000" step="50"> ms</label>
+    <label class="num">Nombre de photos (rafale) <input type="number" id="optBurst" min="1" max="12"></label>
+    <label class="num">Intervalle entre photos <input type="number" id="optInterval" min="60" max="600" step="10"> ms</label>
+    <label class="num">Affichage minimum de l'image <input type="number" id="optScareMs" min="500" max="10000" step="100"> ms</label>
+    <p class="hint" id="camInfo"></p>
+    <button id="reprobe" class="small">Retester les caméras</button>
+
+    <h3>Réactions capturées</h3>
+    <div id="gallery"></div>
+
+    <button id="closeSettings" class="primary big">Fermer et tendre le piège</button>
+  </div>
+</section>
+
+<div id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
