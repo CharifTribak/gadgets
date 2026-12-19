@@ -215,15 +215,9 @@ $('#flip').onclick = async () => {
   if (facing === 'environment') prepareSide();
 };
 
-/* Roue crantée : appui court = rien de suspect, appui long = réglages */
-(() => {
-  const g = $('#btnGear'); let t = null, long = false;
-  g.addEventListener('pointerdown', () => { long = false; t = setTimeout(() => { long = true; openSettings(); }, 900); });
-  const cancel = () => clearTimeout(t);
-  g.addEventListener('pointerup', cancel); g.addEventListener('pointerleave', cancel); g.addEventListener('pointercancel', cancel);
-  g.addEventListener('click', () => { if (!long) toast('Paramètres indisponibles pendant la visée'); });
-  g.addEventListener('contextmenu', e => e.preventDefault());
-})();
+/* Roue crantée : ouvre les réglages */
+$('#btnGear').addEventListener('click', () => { if (!busy) openSettings(); });
+
 
 /* ---------------- image d'horreur ---------------- */
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
