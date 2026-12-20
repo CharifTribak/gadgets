@@ -8,7 +8,7 @@ const now = () => performance.now();
 
 /* ---------------- réglages ---------------- */
 const S = { img: 'auto', sound: true, customSound: false, vibrate: true,
-            delay: 200, burst: 6, interval: 140, scareMs: 2200, setupDone: false };
+            recStart: 400, recEnd: 2500, scareMs: 2600, setupDone: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fc.settings') || '{}')); } catch {}
 const saveS = () => { try { localStorage.setItem('fc.settings', JSON.stringify(S)); } catch {} };
 
@@ -117,7 +117,7 @@ async function prepareSide(force) {
 }
 function camInfo() {
   $('#camInfo').textContent = concurrent === 'yes'
-    ? 'Ce téléphone ouvre les deux caméras en même temps : la selfie part exactement au délai réglé.'
+    ? 'Ce téléphone ouvre les deux caméras en même temps : la vidéo démarre exactement au moment réglé.'
     : concurrent === 'no'
       ? 'Ce téléphone ne peut pas ouvrir les deux caméras à la fois : l\'appli bascule sur la selfie au déclenchement, la première photo arrive donc un peu plus tard (souvent 300 à 800 ms). La rafale compense.'
       : 'Test des caméras au prochain lancement.';
@@ -389,7 +389,7 @@ async function loadCustomSound() {
   if (b) { customAudio = new Audio(URL.createObjectURL(b)); customAudio.preload = 'auto'; }
 }
 
-/* ---------------- capture ---------------- */
+/* ---------------- capture (vidéo) ---------------- */
 function snap(v, mirror, maxW) {
   const w = v.videoWidth, h = v.videoHeight; if (!w) return null;
   const k = Math.min(1, maxW / Math.max(w, h));
@@ -398,14 +398,13 @@ function snap(v, mirror, maxW) {
   if (mirror) { x.translate(c.width, 0); x.scale(-1, 1); }
   x.drawImage(v, 0, 0, c.width, c.height); return c;
 }
-function luma(c) {
-  const t = document.createElement('canvas'); t.width = t.height = 16;
-  const x = t.getContext('2d'); x.drawImage(c, 0, 0, 16, 16);
-  const d = x.getImageData(0, 0, 16, 16).data; let s = 0;
-  for (let i = 0; i < d.length; i += 4) s += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
-  return s / 256;
+const toBlob = c => new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+function pickMime() {
+  if (!window.MediaRecorder) return null;
+  const list = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  return list.find(m => MediaRecorder.isTypeSupported?.(m)) || '';
 }
-const toBlob = c => new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+const extOf = type => (type || '').includes('mp4') ? 'mp4' : 'webm';
 
 let busy = false, session = null, canReveal = false, sideWasTemp = false;
 
@@ -414,7 +413,7 @@ async function shoot() {
   busy = true; canReveal = false;
   unlockAudio();
   const th = snap(vf, facing === 'user', 300);
-  if (th) { const tb = $('#thumb'); tb.style.backgroundImage = `url(${th.toDataURL('image/jpeg', 0.7)})`; }
+  if (th) $('#thumb').style.backgroundImage = `url(${th.toDataURL('image/jpeg', 0.7)})`;
 
   // déclic : très bref noir comme un vrai obturateur, puis le piège
   $('#blink').classList.add('on');
@@ -425,8 +424,8 @@ async function shoot() {
   scream();
   if (S.vibrate && navigator.vibrate) navigator.vibrate([400, 80, 600]);
 
-  // source de la selfie
-  let src = null, mirror = true; sideWasTemp = false;
+  // source : caméra selfie
+  let src = null; sideWasTemp = false;
   try {
     if (facing === 'user') src = vf;
     else if (live(sideStream)) src = fv;
@@ -436,32 +435,37 @@ async function shoot() {
       await attach(fv, sideStream); await nextFrame(fv);
       src = fv;
     }
-  } catch (e) { src = null; }
+  } catch { src = null; }
 
-  const frames = [];
+  const recEnd = Math.max(S.recStart + 300, S.recEnd);
+  let video = null, poster = null, t0 = 0, t1 = 0;
   if (src) {
-    const wait = S.delay - (now() - tScare); if (wait > 0) await sleep(wait);
-    for (let i = 0; i < S.burst; i++) {
-      const c = snap(src, mirror, 1600);
-      if (c) frames.push({ c, t: Math.round(now() - tScare) });
-      if (i < S.burst - 1) await sleep(S.interval);
+    const wait = S.recStart - (now() - tScare); if (wait > 0) await sleep(wait);
+    const mime = pickMime();
+    let rec = null, chunks = [], stopped = null;
+    if (mime !== null) {
+      try {
+        rec = new MediaRecorder(src.srcObject, mime ? { mimeType: mime, videoBitsPerSecond: 5e6 } : { videoBitsPerSecond: 5e6 });
+        rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+        stopped = new Promise(r => rec.onstop = r);
+        rec.start();
+      } catch { rec = null; }
     }
+    t0 = Math.round(now() - tScare);
+    // image d'aperçu au milieu de l'enregistrement
+    const mid = (t0 + recEnd) / 2 - (now() - tScare); if (mid > 0) await sleep(mid);
+    const pc = snap(src, false, 900); if (pc) poster = await toBlob(pc);
+    const left = recEnd - (now() - tScare); if (left > 0) await sleep(left);
+    t1 = Math.round(now() - tScare);
+    if (rec) { try { rec.stop(); await stopped; } catch {} video = chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'video/webm' }) : null; }
   }
   if (sideWasTemp) { stop(sideStream); sideStream = null; fv.srcObject = null; }
 
-  // choix de la meilleure photo : la plus précoce qui n'est pas sous-exposée
-  let best = 0;
-  if (frames.length) {
-    const L = frames.map(f => luma(f.c)), maxL = Math.max(...L);
-    best = L.findIndex(l => l >= Math.max(18, maxL * 0.75)); if (best < 0) best = 0;
-  }
-  const blobs = await Promise.all(frames.map(f => toBlob(f.c)));
-  session = { id: Date.now(), date: new Date().toISOString(), best,
-              frames: blobs.map((b, i) => ({ blob: b, t: frames[i].t })), mode: sideWasTemp ? 'bascule' : (src === vf ? 'selfie' : 'simultanée') };
-  if (blobs.length) {
-    DB.addShot(session).then(pruneShots).catch(() => {});
-  }
-  const rest = S.scareMs - (now() - tScare); if (rest > 0) await sleep(rest);
+  session = { id: Date.now(), date: new Date().toISOString(), video, poster, t0, t1,
+              mode: sideWasTemp ? 'bascule' : (src === vf ? 'selfie' : 'simultanée') };
+  if (video || poster) DB.addShot(session).then(pruneShots).catch(() => {});
+
+  const rest = Math.max(S.scareMs, 600) - (now() - tScare); if (rest > 0) await sleep(rest);
   canReveal = true;
   sc.style.cursor = 'pointer';
 }
@@ -476,47 +480,47 @@ async function pruneShots() {
 }
 
 /* ---------------- révélation ---------------- */
-let revealURLs = [], revealIdx = 0;
+let revealURLs = [];
+// compatibilité avec les anciennes réactions en photos
+const mediaOf = s => s.video ? { blob: s.video, video: true } : (s.poster ? { blob: s.poster } : (s.frames ? { blob: (s.frames[s.best] || s.frames[0])?.blob } : {}));
+const posterOf = s => s.poster || (s.frames ? (s.frames[s.best] || s.frames[0])?.blob : null);
 function showReveal() {
   const sc = $('#scare'); sc.classList.remove('on'); sc.hidden = true;
-  const rv = $('#reveal'); rv.hidden = false;
+  $('#reveal').hidden = false;
   revealURLs.forEach(URL.revokeObjectURL); revealURLs = [];
-  const strip = $('#revealStrip'); strip.innerHTML = '';
-  if (!session || !session.frames.length) {
-    $('#revealImg').removeAttribute('src');
-    $('#revealTime').textContent = 'Pas de photo : caméra selfie indisponible';
-    return;
+  const v = $('#revealVid'), im = $('#revealImg');
+  v.pause(); v.removeAttribute('src'); v.hidden = true; im.hidden = true; im.removeAttribute('src');
+  const m = session ? mediaOf(session) : {};
+  if (!m.blob) { $('#revealTime').textContent = 'Rien capturé : caméra selfie indisponible'; return; }
+  const u = URL.createObjectURL(m.blob); revealURLs.push(u);
+  if (m.video) {
+    const p = posterOf(session); if (p) { const pu = URL.createObjectURL(p); revealURLs.push(pu); v.poster = pu; }
+    v.src = u; v.hidden = false; v.play().catch(() => {});
+    $('#revealTime').textContent = `de +${session.t0} à +${session.t1} ms`;
+  } else {
+    im.src = u; im.hidden = false;
+    $('#revealTime').textContent = session.t0 ? `+${session.t0} ms` : 'photo';
   }
-  session.frames.forEach((f, i) => {
-    const u = URL.createObjectURL(f.blob); revealURLs.push(u);
-    const im = document.createElement('img'); im.src = u; im.onclick = () => pick(i);
-    strip.appendChild(im);
-  });
-  pick(session.best);
 }
-function pick(i) {
-  revealIdx = i;
-  $('#revealImg').src = revealURLs[i];
-  $('#revealTime').textContent = `+${session.frames[i].t} ms`;
-  [...$('#revealStrip').children].forEach((im, k) => im.classList.toggle('on', k === i));
-}
-function fileOf(i) {
+function fileOfSession() {
+  const m = mediaOf(session); if (!m.blob) return null;
   const d = new Date(session.id), p = n => String(n).padStart(2, '0');
-  return new File([session.frames[i].blob], `reaction_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}_${i + 1}.jpg`, { type: 'image/jpeg' });
+  const ext = m.video ? extOf(m.blob.type) : 'jpg';
+  return new File([m.blob], `reaction_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`, { type: m.blob.type || (m.video ? 'video/webm' : 'image/jpeg') });
 }
 function download(file) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-$('#rvSave').onclick = () => { if (session?.frames.length) { download(fileOf(revealIdx)); toast('Photo enregistrée dans Téléchargements'); } };
+$('#rvSave').onclick = () => { const f = session && fileOfSession(); if (f) { download(f); toast('Enregistré dans Téléchargements'); } };
 $('#rvShare').onclick = async () => {
-  if (!session?.frames.length) return;
-  const f = fileOf(revealIdx);
+  const f = session && fileOfSession(); if (!f) return;
   if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: 'Sa réaction' }); } catch {} }
-  else { download(f); toast('Partage indisponible : photo téléchargée'); }
+  else { download(f); toast('Partage indisponible : fichier téléchargé'); }
 };
 async function rearm() {
   $('#reveal').hidden = true;
+  const v = $('#revealVid'); v.pause(); v.removeAttribute('src');
   $('#thumb').style.backgroundImage = '';
   busy = false; canReveal = false;
   if (!live(mainStream)) await startMain(facing);
@@ -531,7 +535,7 @@ function bindSettings() {
   const chk = (id, k, after) => { const el = $(id); el.checked = !!S[k]; el.onchange = () => { S[k] = el.checked; saveS(); after && after(); }; };
   chk('#optSound', 'sound'); chk('#optCustomSound', 'customSound'); chk('#optVibrate', 'vibrate');
   const num = (id, k, min, max) => { const el = $(id); el.value = S[k]; el.onchange = () => { const v = Math.max(min, Math.min(max, Math.round(+el.value || 0))); S[k] = v; el.value = v; saveS(); }; };
-  num('#optDelay', 'delay', 0, 2000); num('#optBurst', 'burst', 1, 12); num('#optInterval', 'interval', 60, 600); num('#optScareMs', 'scareMs', 500, 10000);
+  num('#optRecStart', 'recStart', 0, 5000); num('#optRecEnd', 'recEnd', 300, 10000); num('#optScareMs', 'scareMs', 500, 10000);
   $('#fileImg').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     await DB.set('img', f); S.img = 'custom'; saveS();
@@ -550,10 +554,10 @@ async function renderGallery() {
   const all = (await DB.shots().catch(() => [])).sort((a, b) => b.id - a.id);
   if (!all.length) { g.innerHTML = '<div class="empty">Aucune réaction pour l\'instant.</div>'; return; }
   for (const s of all) {
-    const f = s.frames[s.best] || s.frames[0]; if (!f) continue;
+    const pb = posterOf(s); if (!pb) continue;
     const cell = document.createElement('div'); cell.className = 'cell';
-    const im = document.createElement('img'); im.src = URL.createObjectURL(f.blob);
-    const lab = document.createElement('span'); lab.textContent = new Date(s.id).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const im = document.createElement('img'); im.src = URL.createObjectURL(pb);
+    const lab = document.createElement('span'); lab.textContent = (s.video ? '▶ ' : '') + new Date(s.id).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     cell.append(im, lab);
     cell.onclick = () => { session = s; closeSettings(false); busy = true; showReveal(); };
     g.appendChild(cell);

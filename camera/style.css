@@ -78,7 +78,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 #reveal h2{font-size:24px;font-weight:700}
 #revealMain{position:relative;flex:1;min-height:0;width:100%;display:grid;place-items:center}
-#revealMain img{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 6px 30px rgba(0,0,0,.6)}
+#revealMain video,#revealMain img{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 6px 30px rgba(0,0,0,.6)}
 #revealTime{position:absolute;right:10px;bottom:10px;font-size:12px;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:10px}
 #revealStrip{display:flex;gap:6px;overflow-x:auto;max-width:100%;flex:none;padding:2px}
 #revealStrip img{height:64px;border-radius:8px;opacity:.55;border:2px solid transparent;transition:opacity .15s}
