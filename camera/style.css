@@ -6,7 +6,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 [hidden]{display:none!important}
 
 /* ---------- appareil photo ---------- */
-#app{position:fixed;inset:0;display:flex;flex-direction:column;
+#app{position:fixed;inset:0;z-index:1;background:#000;display:flex;flex-direction:column;
   padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 #topbar{height:56px;flex:none;display:flex;align-items:center;justify-content:space-around;padding:0 8px}
 #topbar .ic{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;transition:background .15s}
@@ -60,7 +60,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #flip svg{width:26px;height:26px}
 #flip.turn{transform:rotate(180deg)}
 
-#frontcam{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+/* vidéo selfie pleine taille, cachée derrière l'appli : Android coupe le rendu des vidéos minuscules ou transparentes */
+#frontcam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none}
 #blink{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:90}
 #blink.on{opacity:1}
 
@@ -112,3 +113,7 @@ button.ghost{background:transparent!important;border:1px solid #444!important}
 #toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:400;background:rgba(40,40,40,.95);
   padding:10px 16px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 #toast.on{opacity:1}
+#quit{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 36px);transform:translateX(-50%);z-index:2;
+  padding:12px 34px;border-radius:24px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.5);color:#fff;font-size:16px;font-weight:500;
+  animation:fadein .4s}
+#quit:active{background:rgba(255,255,255,.2)}

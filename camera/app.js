@@ -8,9 +8,9 @@ const now = () => performance.now();
 
 /* ---------------- réglages ---------------- */
 const S = { img: 'auto', sound: true, customSound: false, vibrate: true,
-            capture: 'video', recStart: 0, recEnd: 3000, delay: 200, burst: 6, interval: 140, scareMs: 2600, setupDone: false };
+            capture: 'video', recStart: 0, recMax: 5000, quitAfter: 3000, delay: 200, burst: 6, interval: 140, setupDone: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fc.settings') || '{}')); } catch {}
-if (S.v !== 4) { Object.assign(S, { v: 4, capture: 'video', recStart: 0, recEnd: 3000 }); }
+if ((S.v || 0) < 5) { Object.assign(S, { v: 5, recStart: 0, recMax: 5000, quitAfter: 3000 }); if (!S.capture) S.capture = 'video'; }
 const saveS = () => { try { localStorage.setItem('fc.settings', JSON.stringify(S)); } catch {} };
 
 /* ---------------- IndexedDB ---------------- */
@@ -409,16 +409,27 @@ function luma(c) {
 }
 function pickMime() {
   if (!window.MediaRecorder) return null;
-  const list = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  // VP8/WebM d'abord : l'encodage H.264 de certains Android donne des vidéos noires
+  const list = ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm', 'video/mp4;codecs=avc1', 'video/mp4'];
   return list.find(m => MediaRecorder.isTypeSupported?.(m)) || '';
 }
 const extOf = type => (type || '').includes('mp4') ? 'mp4' : 'webm';
 
-let busy = false, session = null, canReveal = false, sideWasTemp = false;
+let busy = false, session = null, sideWasTemp = false;
+let quitWanted = false, captureDone = false, quitSignal = null, quitTimer = 0;
+
+function onQuit() {
+  quitWanted = true;
+  const q = $('#quit'); q.disabled = true; q.textContent = '…';
+  quitSignal && quitSignal();
+  if (captureDone) showReveal();
+}
+$('#quit').addEventListener('click', e => { e.stopPropagation(); onQuit(); });
 
 async function shoot() {
   if (busy || !live(mainStream)) return;
-  busy = true; canReveal = false;
+  busy = true; quitWanted = false; captureDone = false;
+  let quitP = new Promise(r => quitSignal = r);
   unlockAudio();
   const th = snap(vf, facing === 'user', 300);
   if (th) $('#thumb').style.backgroundImage = `url(${th.toDataURL('image/jpeg', 0.7)})`;
@@ -431,6 +442,8 @@ async function shoot() {
   const tScare = now();
   scream();
   if (S.vibrate && navigator.vibrate) navigator.vibrate([400, 80, 600]);
+  const q = $('#quit'); q.hidden = true; q.disabled = false; q.textContent = 'Quitter';
+  clearTimeout(quitTimer); quitTimer = setTimeout(() => { q.hidden = false; }, S.quitAfter);
 
   // source : caméra selfie
   let src = null; sideWasTemp = false;
@@ -444,8 +457,8 @@ async function shoot() {
       src = fv;
     }
   } catch { src = null; }
-
   const mode = sideWasTemp ? 'bascule' : (src === vf ? 'selfie' : 'simultanée');
+
   if (S.capture === 'photo') {
     const frames = [];
     if (src) {
@@ -467,40 +480,46 @@ async function shoot() {
                 frames: blobs.map((b, i) => ({ blob: b, t: frames[i].t })) };
     if (blobs.length) DB.addShot(session).then(pruneShots).catch(() => {});
   } else {
-    const recEnd = Math.max(S.recStart + 300, S.recEnd);
-    let video = null, poster = null, t0 = 0, t1 = 0;
+    let video = null, poster = null, t0 = 0, t1 = 0, err = '';
     if (src) {
-      const wait = S.recStart - (now() - tScare); if (wait > 0) await sleep(wait);
+      const wait = S.recStart - (now() - tScare); if (wait > 0) await Promise.race([sleep(wait), quitP]);
       const mime = pickMime();
       let rec = null, chunks = [], stopped = null;
-      if (mime !== null) {
+      if (mime === null) err = 'enregistrement vidéo non pris en charge';
+      else {
         try {
-          rec = new MediaRecorder(src.srcObject, mime ? { mimeType: mime, videoBitsPerSecond: 5e6 } : { videoBitsPerSecond: 5e6 });
+          rec = new MediaRecorder(src.srcObject, mime ? { mimeType: mime, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 });
           rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+          rec.onerror = e => { err = 'erreur enregistreur : ' + (e.error?.name || '?'); };
           stopped = new Promise(r => rec.onstop = r);
-          rec.start();
-        } catch { rec = null; }
+          rec.start(250);                         // morceaux de 250 ms : rien n'est perdu si l'arrêt se passe mal
+        } catch (e) { rec = null; err = 'enregistreur : ' + e.name; }
       }
       t0 = Math.round(now() - tScare);
-      const mid = (t0 + recEnd) / 2 - (now() - tScare); if (mid > 0) await sleep(mid);
-      const pc = snap(src, false, 900); if (pc) poster = await toBlob(pc);
-      const left = recEnd - (now() - tScare); if (left > 0) await sleep(left);
+      // aperçu à 1 s d'enregistrement
+      const posterAt = sleep(1000).then(() => { if (!poster) { const pc = snap(src, false, 900); if (pc) return toBlob(pc).then(b => poster = b); } });
+      const maxLeft = S.recMax - (now() - tScare);
+      await Promise.race([sleep(Math.max(0, maxLeft)), quitP]);
+      if (!poster) { const pc = snap(src, false, 900); if (pc) poster = await toBlob(pc); }
       t1 = Math.round(now() - tScare);
-      if (rec) { try { rec.stop(); await stopped; } catch {} video = chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'video/webm' }) : null; }
-    }
+      if (rec && rec.state !== 'inactive') {
+        try { rec.requestData?.(); rec.stop(); await Promise.race([stopped, sleep(2000)]); } catch (e) { err = err || 'arrêt : ' + e.name; }
+      }
+      if (chunks.length) video = new Blob(chunks, { type: (rec && rec.mimeType) || mime || 'video/webm' });
+      else if (!err) err = 'aucune donnée vidéo reçue';
+      posterAt.catch(() => {});
+    } else err = 'caméra selfie indisponible';
     if (sideWasTemp) { stop(sideStream); sideStream = null; fv.srcObject = null; }
-    session = { id: Date.now(), date: new Date().toISOString(), video, poster, t0, t1, mode };
+    session = { id: Date.now(), date: new Date().toISOString(), video, poster, t0, t1, mode, err };
     if (video || poster) DB.addShot(session).then(pruneShots).catch(() => {});
   }
 
-  const rest = Math.max(S.scareMs, 600) - (now() - tScare); if (rest > 0) await sleep(rest);
-  canReveal = true;
-  sc.style.cursor = 'pointer';
+  captureDone = true;
+  if (quitWanted) showReveal();
 }
 $('#shutter').addEventListener('click', shoot);
 document.addEventListener('keydown', e => { if ((e.key === 'AudioVolumeUp' || e.key === 'AudioVolumeDown' || e.key === ' ') && !busy && $('#settings').hidden && $('#reveal').hidden) { e.preventDefault(); shoot(); } });
 
-$('#scare').addEventListener('click', () => { if (canReveal) showReveal(); });
 
 async function pruneShots() {
   const all = (await DB.shots()).sort((a, b) => b.id - a.id);
@@ -512,6 +531,8 @@ let revealURLs = [], revealIdx = 0;
 // compatible vidéos, rafales de photos et anciennes réactions
 const posterOf = s => s.poster || (s.frames ? (s.frames[s.best] || s.frames[0])?.blob : null);
 function showReveal() {
+  if (!$('#reveal').hidden) return;
+  clearTimeout(quitTimer); $('#quit').hidden = true;
   const sc = $('#scare'); sc.classList.remove('on'); sc.hidden = true;
   $('#reveal').hidden = false;
   revealURLs.forEach(URL.revokeObjectURL); revealURLs = [];
@@ -521,8 +542,21 @@ function showReveal() {
   if (session?.video) {
     const p = posterOf(session); if (p) { const pu = URL.createObjectURL(p); revealURLs.push(pu); v.poster = pu; }
     const u = URL.createObjectURL(session.video); revealURLs.push(u);
-    v.src = u; v.hidden = false; v.play().catch(() => {});
-    $('#revealTime').textContent = `de +${session.t0} à +${session.t1} ms`;
+    const info = `de +${session.t0} à +${session.t1} ms · ${extOf(session.video.type).toUpperCase()} ${Math.round(session.video.size / 1024)} Ko`;
+    v.onerror = () => {
+      v.hidden = true; const p2 = posterOf(session);
+      if (p2) { im.src = URL.createObjectURL(p2); revealURLs.push(im.src); im.hidden = false; }
+      $('#revealTime').textContent = info + ' · lecture impossible ici, le fichier reste enregistrable';
+    };
+    // les WebM de MediaRecorder n'ont pas de durée : sans ce correctif la boucle reste figée ou noire
+    v.onloadedmetadata = () => {
+      if (v.duration === Infinity || isNaN(v.duration)) {
+        v.ontimeupdate = () => { v.ontimeupdate = null; v.currentTime = 0; v.play().catch(() => {}); };
+        v.currentTime = 1e101;
+      } else v.play().catch(() => {});
+    };
+    v.src = u; v.hidden = false;
+    $('#revealTime').textContent = info;
   } else if (session?.frames?.length) {
     session.frames.forEach((f, i) => {
       const u = URL.createObjectURL(f.blob); revealURLs.push(u);
@@ -532,8 +566,8 @@ function showReveal() {
     pick(session.best || 0);
   } else if (session?.poster) {
     const u = URL.createObjectURL(session.poster); revealURLs.push(u); im.src = u; im.hidden = false;
-    $('#revealTime').textContent = 'aperçu seulement';
-  } else $('#revealTime').textContent = 'Rien capturé : caméra selfie indisponible';
+    $('#revealTime').textContent = 'aperçu seulement' + (session.err ? ' · ' + session.err : '');
+  } else $('#revealTime').textContent = 'Rien capturé' + (session?.err ? ' : ' + session.err : '');
 }
 function pick(i) {
   revealIdx = i;
@@ -563,7 +597,7 @@ async function rearm() {
   $('#reveal').hidden = true;
   const v = $('#revealVid'); v.pause(); v.removeAttribute('src');
   $('#thumb').style.backgroundImage = '';
-  busy = false; canReveal = false;
+  busy = false; clearTimeout(quitTimer); $('#quit').hidden = true;
   if (!live(mainStream)) await startMain(facing);
   if (facing === 'environment' && concurrent === 'yes' && !live(sideStream)) prepareSide();
 }
@@ -576,11 +610,11 @@ function bindSettings() {
   const chk = (id, k, after) => { const el = $(id); el.checked = !!S[k]; el.onchange = () => { S[k] = el.checked; saveS(); after && after(); }; };
   chk('#optSound', 'sound'); chk('#optCustomSound', 'customSound'); chk('#optVibrate', 'vibrate');
   const num = (id, k, min, max) => { const el = $(id); el.value = S[k]; el.onchange = () => { const v = Math.max(min, Math.min(max, Math.round(+el.value || 0))); S[k] = v; el.value = v; saveS(); }; };
-  num('#optRecStart', 'recStart', 0, 5000); num('#optRecEnd', 'recEnd', 300, 10000);
+  num('#optRecStart', 'recStart', 0, 5000); num('#optRecMax', 'recMax', 1000, 15000);
   num('#optDelay', 'delay', 0, 2000); num('#optBurst', 'burst', 1, 12); num('#optInterval', 'interval', 60, 600);
   const showCap = () => { $('#capVideo').hidden = S.capture !== 'video'; $('#capPhoto').hidden = S.capture !== 'photo'; };
   document.querySelectorAll('input[name=cap]').forEach(r => { r.checked = r.value === S.capture; r.onchange = () => { S.capture = r.value; saveS(); showCap(); }; });
-  showCap(); num('#optScareMs', 'scareMs', 500, 10000);
+  showCap(); num('#optQuitAfter', 'quitAfter', 0, 15000);
   $('#fileImg').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     await DB.set('img', f); S.img = 'custom'; saveS();

@@ -65,7 +65,7 @@
 <div id="blink"></div>
 
 <!-- ===== Le piège ===== -->
-<div id="scare" hidden><img id="scareImg" alt=""></div>
+<div id="scare" hidden><img id="scareImg" alt=""><button id="quit" hidden>Quitter</button></div>
 
 <!-- ===== Révélation ===== -->
 <section id="reveal" hidden>
@@ -107,14 +107,14 @@
     <label class="opt"><input type="radio" name="cap" value="photo"> Photos en rafale</label>
     <div id="capVideo">
       <label class="num">Début de la vidéo après l'image <input type="number" id="optRecStart" min="0" max="5000" step="50"> ms</label>
-      <label class="num">Fin de la vidéo <input type="number" id="optRecEnd" min="300" max="10000" step="50"> ms</label>
+      <label class="num">Durée max si personne ne quitte <input type="number" id="optRecMax" min="1000" max="15000" step="500"> ms</label>
     </div>
     <div id="capPhoto">
       <label class="num">Délai avant la 1re photo <input type="number" id="optDelay" min="0" max="2000" step="50"> ms</label>
       <label class="num">Nombre de photos <input type="number" id="optBurst" min="1" max="12"></label>
       <label class="num">Intervalle entre photos <input type="number" id="optInterval" min="60" max="600" step="10"> ms</label>
     </div>
-    <label class="num">Affichage minimum de l'image <input type="number" id="optScareMs" min="500" max="10000" step="100"> ms</label>
+    <label class="num">Bouton « Quitter » après <input type="number" id="optQuitAfter" min="0" max="15000" step="500"> ms</label>
     <p class="hint" id="camInfo"></p>
     <button id="reprobe" class="small">Retester les caméras</button>
 
