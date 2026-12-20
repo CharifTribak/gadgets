@@ -71,6 +71,7 @@
 <section id="reveal" hidden>
   <h2>Tu t'es fait avoir&nbsp;!</h2>
   <div id="revealMain"><video id="revealVid" playsinline muted loop autoplay hidden></video><img id="revealImg" alt="Réaction" hidden><span id="revealTime"></span></div>
+  <div id="revealStrip" hidden></div>
   <div class="row">
     <button id="rvShare" class="primary">Partager</button>
     <button id="rvSave">Enregistrer</button>
@@ -101,9 +102,18 @@
     <label class="opt"><input type="checkbox" id="optVibrate"> Vibration</label>
     <p class="hint">Le volume suit le volume média du téléphone : monte-le avant de tendre le piège.</p>
 
-    <h3>Vidéo de la réaction</h3>
-    <label class="num">Début de la vidéo après l'image <input type="number" id="optRecStart" min="0" max="5000" step="50"> ms</label>
-    <label class="num">Fin de la vidéo <input type="number" id="optRecEnd" min="300" max="10000" step="50"> ms</label>
+    <h3>Capture de la réaction</h3>
+    <label class="opt"><input type="radio" name="cap" value="video"> Vidéo</label>
+    <label class="opt"><input type="radio" name="cap" value="photo"> Photos en rafale</label>
+    <div id="capVideo">
+      <label class="num">Début de la vidéo après l'image <input type="number" id="optRecStart" min="0" max="5000" step="50"> ms</label>
+      <label class="num">Fin de la vidéo <input type="number" id="optRecEnd" min="300" max="10000" step="50"> ms</label>
+    </div>
+    <div id="capPhoto">
+      <label class="num">Délai avant la 1re photo <input type="number" id="optDelay" min="0" max="2000" step="50"> ms</label>
+      <label class="num">Nombre de photos <input type="number" id="optBurst" min="1" max="12"></label>
+      <label class="num">Intervalle entre photos <input type="number" id="optInterval" min="60" max="600" step="10"> ms</label>
+    </div>
     <label class="num">Affichage minimum de l'image <input type="number" id="optScareMs" min="500" max="10000" step="100"> ms</label>
     <p class="hint" id="camInfo"></p>
     <button id="reprobe" class="small">Retester les caméras</button>

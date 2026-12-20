@@ -8,8 +8,9 @@ const now = () => performance.now();
 
 /* ---------------- réglages ---------------- */
 const S = { img: 'auto', sound: true, customSound: false, vibrate: true,
-            recStart: 400, recEnd: 2500, scareMs: 2600, setupDone: false };
+            capture: 'video', recStart: 0, recEnd: 3000, delay: 200, burst: 6, interval: 140, scareMs: 2600, setupDone: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('fc.settings') || '{}')); } catch {}
+if (S.v !== 4) { Object.assign(S, { v: 4, capture: 'video', recStart: 0, recEnd: 3000 }); }
 const saveS = () => { try { localStorage.setItem('fc.settings', JSON.stringify(S)); } catch {} };
 
 /* ---------------- IndexedDB ---------------- */
@@ -117,9 +118,9 @@ async function prepareSide(force) {
 }
 function camInfo() {
   $('#camInfo').textContent = concurrent === 'yes'
-    ? 'Ce téléphone ouvre les deux caméras en même temps : la vidéo démarre exactement au moment réglé.'
+    ? 'Ce téléphone ouvre les deux caméras en même temps : la capture démarre exactement au moment réglé.'
     : concurrent === 'no'
-      ? 'Ce téléphone ne peut pas ouvrir les deux caméras à la fois : l\'appli bascule sur la selfie au déclenchement, la première photo arrive donc un peu plus tard (souvent 300 à 800 ms). La rafale compense.'
+      ? 'Ce téléphone ne peut pas ouvrir les deux caméras à la fois : l\'appli bascule sur la selfie au déclenchement, la capture démarre donc un peu plus tard que réglé (souvent 300 à 800 ms).'
       : 'Test des caméras au prochain lancement.';
 }
 
@@ -398,7 +399,14 @@ function snap(v, mirror, maxW) {
   if (mirror) { x.translate(c.width, 0); x.scale(-1, 1); }
   x.drawImage(v, 0, 0, c.width, c.height); return c;
 }
-const toBlob = c => new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+const toBlob = c => new Promise(r => c.toBlob(r, 'image/jpeg', 0.88));
+function luma(c) {
+  const t = document.createElement('canvas'); t.width = t.height = 16;
+  const x = t.getContext('2d'); x.drawImage(c, 0, 0, 16, 16);
+  const d = x.getImageData(0, 0, 16, 16).data; let s = 0;
+  for (let i = 0; i < d.length; i += 4) s += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+  return s / 256;
+}
 function pickMime() {
   if (!window.MediaRecorder) return null;
   const list = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
@@ -437,33 +445,53 @@ async function shoot() {
     }
   } catch { src = null; }
 
-  const recEnd = Math.max(S.recStart + 300, S.recEnd);
-  let video = null, poster = null, t0 = 0, t1 = 0;
-  if (src) {
-    const wait = S.recStart - (now() - tScare); if (wait > 0) await sleep(wait);
-    const mime = pickMime();
-    let rec = null, chunks = [], stopped = null;
-    if (mime !== null) {
-      try {
-        rec = new MediaRecorder(src.srcObject, mime ? { mimeType: mime, videoBitsPerSecond: 5e6 } : { videoBitsPerSecond: 5e6 });
-        rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-        stopped = new Promise(r => rec.onstop = r);
-        rec.start();
-      } catch { rec = null; }
+  const mode = sideWasTemp ? 'bascule' : (src === vf ? 'selfie' : 'simultanée');
+  if (S.capture === 'photo') {
+    const frames = [];
+    if (src) {
+      const wait = S.delay - (now() - tScare); if (wait > 0) await sleep(wait);
+      for (let i = 0; i < S.burst; i++) {
+        const c = snap(src, true, 1600);
+        if (c) frames.push({ c, t: Math.round(now() - tScare) });
+        if (i < S.burst - 1) await sleep(S.interval);
+      }
     }
-    t0 = Math.round(now() - tScare);
-    // image d'aperçu au milieu de l'enregistrement
-    const mid = (t0 + recEnd) / 2 - (now() - tScare); if (mid > 0) await sleep(mid);
-    const pc = snap(src, false, 900); if (pc) poster = await toBlob(pc);
-    const left = recEnd - (now() - tScare); if (left > 0) await sleep(left);
-    t1 = Math.round(now() - tScare);
-    if (rec) { try { rec.stop(); await stopped; } catch {} video = chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'video/webm' }) : null; }
+    if (sideWasTemp) { stop(sideStream); sideStream = null; fv.srcObject = null; }
+    let best = 0;
+    if (frames.length) {
+      const L = frames.map(f => luma(f.c)), maxL = Math.max(...L);
+      best = L.findIndex(l => l >= Math.max(18, maxL * 0.75)); if (best < 0) best = 0;
+    }
+    const blobs = await Promise.all(frames.map(f => toBlob(f.c)));
+    session = { id: Date.now(), date: new Date().toISOString(), best, mode,
+                frames: blobs.map((b, i) => ({ blob: b, t: frames[i].t })) };
+    if (blobs.length) DB.addShot(session).then(pruneShots).catch(() => {});
+  } else {
+    const recEnd = Math.max(S.recStart + 300, S.recEnd);
+    let video = null, poster = null, t0 = 0, t1 = 0;
+    if (src) {
+      const wait = S.recStart - (now() - tScare); if (wait > 0) await sleep(wait);
+      const mime = pickMime();
+      let rec = null, chunks = [], stopped = null;
+      if (mime !== null) {
+        try {
+          rec = new MediaRecorder(src.srcObject, mime ? { mimeType: mime, videoBitsPerSecond: 5e6 } : { videoBitsPerSecond: 5e6 });
+          rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+          stopped = new Promise(r => rec.onstop = r);
+          rec.start();
+        } catch { rec = null; }
+      }
+      t0 = Math.round(now() - tScare);
+      const mid = (t0 + recEnd) / 2 - (now() - tScare); if (mid > 0) await sleep(mid);
+      const pc = snap(src, false, 900); if (pc) poster = await toBlob(pc);
+      const left = recEnd - (now() - tScare); if (left > 0) await sleep(left);
+      t1 = Math.round(now() - tScare);
+      if (rec) { try { rec.stop(); await stopped; } catch {} video = chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'video/webm' }) : null; }
+    }
+    if (sideWasTemp) { stop(sideStream); sideStream = null; fv.srcObject = null; }
+    session = { id: Date.now(), date: new Date().toISOString(), video, poster, t0, t1, mode };
+    if (video || poster) DB.addShot(session).then(pruneShots).catch(() => {});
   }
-  if (sideWasTemp) { stop(sideStream); sideStream = null; fv.srcObject = null; }
-
-  session = { id: Date.now(), date: new Date().toISOString(), video, poster, t0, t1,
-              mode: sideWasTemp ? 'bascule' : (src === vf ? 'selfie' : 'simultanée') };
-  if (video || poster) DB.addShot(session).then(pruneShots).catch(() => {});
 
   const rest = Math.max(S.scareMs, 600) - (now() - tScare); if (rest > 0) await sleep(rest);
   canReveal = true;
@@ -480,33 +508,46 @@ async function pruneShots() {
 }
 
 /* ---------------- révélation ---------------- */
-let revealURLs = [];
-// compatibilité avec les anciennes réactions en photos
-const mediaOf = s => s.video ? { blob: s.video, video: true } : (s.poster ? { blob: s.poster } : (s.frames ? { blob: (s.frames[s.best] || s.frames[0])?.blob } : {}));
+let revealURLs = [], revealIdx = 0;
+// compatible vidéos, rafales de photos et anciennes réactions
 const posterOf = s => s.poster || (s.frames ? (s.frames[s.best] || s.frames[0])?.blob : null);
 function showReveal() {
   const sc = $('#scare'); sc.classList.remove('on'); sc.hidden = true;
   $('#reveal').hidden = false;
   revealURLs.forEach(URL.revokeObjectURL); revealURLs = [];
-  const v = $('#revealVid'), im = $('#revealImg');
+  const v = $('#revealVid'), im = $('#revealImg'), strip = $('#revealStrip');
   v.pause(); v.removeAttribute('src'); v.hidden = true; im.hidden = true; im.removeAttribute('src');
-  const m = session ? mediaOf(session) : {};
-  if (!m.blob) { $('#revealTime').textContent = 'Rien capturé : caméra selfie indisponible'; return; }
-  const u = URL.createObjectURL(m.blob); revealURLs.push(u);
-  if (m.video) {
+  strip.innerHTML = ''; strip.hidden = true;
+  if (session?.video) {
     const p = posterOf(session); if (p) { const pu = URL.createObjectURL(p); revealURLs.push(pu); v.poster = pu; }
+    const u = URL.createObjectURL(session.video); revealURLs.push(u);
     v.src = u; v.hidden = false; v.play().catch(() => {});
     $('#revealTime').textContent = `de +${session.t0} à +${session.t1} ms`;
-  } else {
-    im.src = u; im.hidden = false;
-    $('#revealTime').textContent = session.t0 ? `+${session.t0} ms` : 'photo';
-  }
+  } else if (session?.frames?.length) {
+    session.frames.forEach((f, i) => {
+      const u = URL.createObjectURL(f.blob); revealURLs.push(u);
+      const t = document.createElement('img'); t.src = u; t.onclick = () => pick(i); strip.appendChild(t);
+    });
+    strip.hidden = session.frames.length < 2; im.hidden = false;
+    pick(session.best || 0);
+  } else if (session?.poster) {
+    const u = URL.createObjectURL(session.poster); revealURLs.push(u); im.src = u; im.hidden = false;
+    $('#revealTime').textContent = 'aperçu seulement';
+  } else $('#revealTime').textContent = 'Rien capturé : caméra selfie indisponible';
+}
+function pick(i) {
+  revealIdx = i;
+  $('#revealImg').src = revealURLs[i];
+  $('#revealTime').textContent = `+${session.frames[i].t} ms`;
+  [...$('#revealStrip').children].forEach((t, k) => t.classList.toggle('on', k === i));
 }
 function fileOfSession() {
-  const m = mediaOf(session); if (!m.blob) return null;
+  const blob = session.video || (session.frames ? session.frames[revealIdx]?.blob : null) || session.poster;
+  if (!blob) return null;
   const d = new Date(session.id), p = n => String(n).padStart(2, '0');
-  const ext = m.video ? extOf(m.blob.type) : 'jpg';
-  return new File([m.blob], `reaction_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`, { type: m.blob.type || (m.video ? 'video/webm' : 'image/jpeg') });
+  const ext = session.video ? extOf(blob.type) : 'jpg';
+  const suf = session.frames ? `_${revealIdx + 1}` : '';
+  return new File([blob], `reaction_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${suf}.${ext}`, { type: blob.type || 'image/jpeg' });
 }
 function download(file) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
@@ -535,7 +576,11 @@ function bindSettings() {
   const chk = (id, k, after) => { const el = $(id); el.checked = !!S[k]; el.onchange = () => { S[k] = el.checked; saveS(); after && after(); }; };
   chk('#optSound', 'sound'); chk('#optCustomSound', 'customSound'); chk('#optVibrate', 'vibrate');
   const num = (id, k, min, max) => { const el = $(id); el.value = S[k]; el.onchange = () => { const v = Math.max(min, Math.min(max, Math.round(+el.value || 0))); S[k] = v; el.value = v; saveS(); }; };
-  num('#optRecStart', 'recStart', 0, 5000); num('#optRecEnd', 'recEnd', 300, 10000); num('#optScareMs', 'scareMs', 500, 10000);
+  num('#optRecStart', 'recStart', 0, 5000); num('#optRecEnd', 'recEnd', 300, 10000);
+  num('#optDelay', 'delay', 0, 2000); num('#optBurst', 'burst', 1, 12); num('#optInterval', 'interval', 60, 600);
+  const showCap = () => { $('#capVideo').hidden = S.capture !== 'video'; $('#capPhoto').hidden = S.capture !== 'photo'; };
+  document.querySelectorAll('input[name=cap]').forEach(r => { r.checked = r.value === S.capture; r.onchange = () => { S.capture = r.value; saveS(); showCap(); }; });
+  showCap(); num('#optScareMs', 'scareMs', 500, 10000);
   $('#fileImg').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     await DB.set('img', f); S.img = 'custom'; saveS();

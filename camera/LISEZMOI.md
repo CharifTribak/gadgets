@@ -1,7 +1,7 @@
 # Faux appareil photo (farce)
 
 Ressemble à l'appareil photo du téléphone. Au déclenchement : image horrible plein écran, cri, vibration,
-puis courte vidéo selfie de la réaction (par défaut de 400 à 2500 ms après l'apparition de l'image, sans son). Les photos restent sur le téléphone.
+puis capture selfie de la réaction : vidéo (par défaut de 0 à 3 s après l'apparition de l'image, sans son) ou rafale de photos, au choix dans les réglages. Les photos restent sur le téléphone.
 
 ## Installation (Android, Chrome)
 1. Ouvrir https://chariftribak.github.io/gadgets/camera/
@@ -11,5 +11,5 @@ puis courte vidéo selfie de la réaction (par défaut de 400 à 2500 ms après 
 ## Utilisation
 - Réglages : toucher la roue crantée en haut à droite.
 - Monter le volume média avant de tendre le piège.
-- Après le cri, toucher l'écran pour voir la vidéo de la réaction (partager, enregistrer).
-- Si le téléphone ne peut pas ouvrir les deux caméras à la fois, la vidéo démarre après la bascule de caméra (souvent 300 à 800 ms).
+- Après le cri, toucher l'écran pour voir la réaction (partager, enregistrer).
+- Si le téléphone ne peut pas ouvrir les deux caméras à la fois, la capture démarre après la bascule de caméra (souvent 300 à 800 ms).

@@ -97,8 +97,8 @@ button.ghost{background:transparent!important;border:1px solid #444!important}
 .sheet .hint{font-size:13px;color:#aaa;line-height:1.45;margin:6px 0}
 .sheet .opt{display:flex;gap:10px;align-items:center;padding:9px 0;font-size:15px}
 .sheet .opt input{width:20px;height:20px;accent-color:#ffd54a}
-.sheet .num{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;font-size:14px}
-.sheet .num input{width:84px;padding:8px;border-radius:8px;border:1px solid #444;background:#1e1e1e;color:#fff;font:inherit;text-align:right}
+.sheet .num{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:14px}
+.sheet .num input{margin-left:auto;flex:none;width:84px;padding:8px;border-radius:8px;border:1px solid #444;background:#1e1e1e;color:#fff;font:inherit;text-align:right}
 .sheet input[type=file]{display:block;margin:6px 0;font-size:13px;color:#ccc;max-width:100%}
 #imgPreview{display:block;max-width:140px;max-height:220px;border-radius:10px;margin-top:8px;object-fit:cover}
 .sheet button.small{padding:8px 14px;border-radius:16px;background:#2a2a2a;font-size:13px;margin:4px 0}
