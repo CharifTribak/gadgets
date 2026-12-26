@@ -1,10 +1,15 @@
 // Atelier patron : relais vers Gemini. La clé reste ici, le navigateur ne la voit jamais.
-// Secrets attendus : GEMINI_API_KEY, CODE_ACCES (8 caractères minimum).
+// Secrets attendus : GEMINI_API_KEY, CODE_ACCES (8 caractères minimum). CODE_ACCESS et ACCESS_CODE sont acceptés, quelle que soit la casse.
 const ORIGINES = ["https://chariftribak.github.io"];
 const MODELES = { analyse: Deno.env.get("MODELE_ANALYSE") ?? "gemini-3.8-flash", image: Deno.env.get("MODELE_IMAGE") ?? "gemini-nano-banana-3" };
 const QUOTA = { analyse: 300, image: 40 }; // par jour, pour tout le site
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 
+function codeAcces(): string {
+  const exact = Deno.env.get("CODE_ACCES"); if (exact?.trim()) return exact.trim();
+  const k = Object.keys(Deno.env.toObject()).find((n) => /^(code_?acc?ess?|acc?ess?_?code)$/i.test(n.trim()));
+  return k ? (Deno.env.get(k) ?? "").trim() : "";
+}
 function cleService(): string {
   const k = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"); if (k) return k;
   try { return Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"))[0] as string ?? ""; } catch { return ""; }
@@ -25,7 +30,7 @@ Deno.serve(async (req) => {
   const dit = (status: number, code: string) => new Response(JSON.stringify({ code }), { status, headers: { ...cors, "Content-Type": "application/json" } });
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return dit(405, "methode");
-  const cle = (Deno.env.get("GEMINI_API_KEY") ?? "").trim(), acces = (Deno.env.get("CODE_ACCES") ?? "").trim();
+  const cle = (Deno.env.get("GEMINI_API_KEY") ?? "").trim(), acces = codeAcces();
   // Dit quel secret manque, jamais sa valeur.
   const etat = !cle && !acces ? "manque_deux" : !cle ? "manque_cle" : !acces ? "manque_code" : acces.length < 8 ? "code_court" : "";
   if (etat) { console.warn("configuration", etat); return dit(503, etat); }
