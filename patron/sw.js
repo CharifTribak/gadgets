@@ -1,4 +1,4 @@
-const V = 'patron-v8';
+const V = 'patron-v9';
 const FILES = ['./', 'index.html', 'engine.js', 'techniques.js', 'bases.js', 'catalogue.js', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES))); self.skipWaiting(); });
 // ne supprime que ses propres anciens caches, les autres gadgets partagent la même origine
