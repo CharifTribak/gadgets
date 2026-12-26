@@ -11,7 +11,7 @@ const Moteur = (() => {
   const quad = (a, c, d, n) => cub(a, P(a.x + (c.x - a.x) * 2 / 3, a.y + (c.y - a.y) * 2 / 3), P(d.x + (c.x - d.x) * 2 / 3, d.y + (c.y - d.y) * 2 / 3), d, n);
   const arc = (r, a0, a1, n = 60) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return P(Math.sin(a) * r, Math.cos(a) * r); });
   const surCourbe = (pts, d) => {
-    for (let i = 1; i < pts.length; i++) { const l = dist(pts[i], pts[i - 1]); if (d <= l) return add(pts[i - 1], P((pts[i].x - pts[i - 1].x) / l, (pts[i].y - pts[i - 1].y) / l), d); d -= l; }
+    for (let i = 1; i < pts.length; i++) { const l = dist(pts[i], pts[i - 1]); if (l && d <= l) return add(pts[i - 1], P((pts[i].x - pts[i - 1].x) / l, (pts[i].y - pts[i - 1].y) / l), d); d -= l; }
     return pts[pts.length - 1];
   };
   const rect = (w, h, t = {}) => [
@@ -28,12 +28,16 @@ const Moteur = (() => {
       const p = off[(i + off.length - 1) % off.length], cr = p.d.x * e.d.y - p.d.y * e.d.x;
       if (Math.abs(cr) < .02) { if (Math.abs(p.s - e.s) > .1) out.push(p.b); out.push(e.a); return; }
       const t = ((e.a.x - p.a.x) * e.d.y - (e.a.y - p.a.y) * e.d.x) / cr, q = add(p.a, p.d, t);
-      if (dist(q, e.a) > 4 * Math.max(e.s, p.s, 5)) out.push(p.b, e.a); else out.push(q);
+      if (dist(q, e.a) > (Math.min(e.s, p.s) ? 4 : 12) * Math.max(e.s, p.s, 5)) out.push(p.b, e.a); else out.push(q);
     });
     return out;
   }
+  /* Une marge ne dépasse jamais le pli du tissu, qui est en x = 0. */
+  const croisee = p => { const n = p.length, o = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) { if (!i && j === n - 1) continue; const a = p[i], b = p[(i + 1) % n], c = p[j], d = p[(j + 1) % n]; if (o(a, b, c) * o(a, b, d) < -.01 && o(c, d, a) * o(c, d, b) < -.01) return true; } return false; };
+  const auPli = poly => { const o = []; poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length]; if (a.x >= -.01) o.push(a); if ((a.x < -.01) !== (b.x < -.01)) { const k = a.x / (a.x - b.x || 1e-9); o.push(P(0, a.y + (b.y - a.y) * k)); } }); return o; };
   const boite = pts => { const x = pts.map(p => p.x), y = pts.map(p => p.y), a = Math.min(...x), b = Math.min(...y); return { x: a, y: b, w: Math.max(...x) - a, h: Math.max(...y) - b }; };
   const centre = pts => { let A = 0, x = 0, y = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], c = p.x * q.y - q.x * p.y; A += c; x += (p.x + q.x) * c; y += (p.y + q.y) * c; }); return P(x / (3 * A), y / (3 * A)); };
+  const aire = pts => pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + p.x * q.y - q.x * p.y; }, 0) / 2;
   const dedans = (p, poly) => { let r = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) r = !r; } return r; };
 
   const R = (id, nom, min, max, def, pas = 1, unite = 'cm') => ({ id, nom, min, max, def, pas, unite });
@@ -45,11 +49,11 @@ const Moteur = (() => {
   const MODELES = {
     trapeze: {
       nom: 'Jupe trapèze', mesures: ['taille', 'hanches'], tissu: 'Denim léger', niveau: 'Intermédiaire',
-      reglages: [R('longueur', 'Longueur', 35, 95, 55), R('evasement', 'Évasement par côté', 0, 14, 5), R('aisance', 'Aisance aux hanches', 2, 12, 4), C('poche', 'Poches plaquées', { non: 'Sans', oui: 'Avec' }, 'non')],
+      reglages: [R('longueur', 'Longueur', 35, 95, 55), R('evasement', 'Évasement par côté', 0, 14, 5), R('aisance', 'Aisance aux hanches', 2, 12, 4)],
       questions: [
         { question: 'Où doit tomber l’ourlet ?', options: [{ label: 'Au-dessus du genou', reglages: { longueur: 45 } }, { label: 'Au genou', reglages: { longueur: 57 } }, { label: 'Mi-mollet', reglages: { longueur: 75 } }] },
         { question: 'Quelle ampleur en bas ?', options: [{ label: 'Presque droite', reglages: { evasement: 2 } }, { label: 'Trapèze', reglages: { evasement: 6 } }, { label: 'Très évasée', reglages: { evasement: 12 } }] },
-        { question: 'Des poches plaquées ?', options: [{ label: 'Oui', reglages: { poche: 'oui' } }, { label: 'Non', reglages: { poche: 'non' } }] }],
+        { question: 'Des poches ? En biais, dans la couture, plaquées ?', options: [{ label: 'Oui', reglages: {} }, { label: 'Non', reglages: {} }] }],
       fournitures: r => ['Fermeture invisible 22 cm', 'Entoilage thermocollant pour la ceinture', '1 bouton ou 1 agrafe'],
       gamme: r => ['Thermocoller la ceinture.', 'Coudre les pinces devant et dos, coucher vers le milieu.', r.poche === 'oui' && 'Ourler le haut des poches et les plaquer sur le devant.', 'Poser la fermeture au milieu dos, finir la couture dessous.', 'Assembler les côtés endroit contre endroit, surfiler, ouvrir au fer.', 'Monter la ceinture : le croisement de 3 cm dépasse au milieu dos.', 'Essayer, puis faire l’ourlet et poser le bouton.'],
       trace(m, r) {
@@ -68,7 +72,6 @@ const Moteur = (() => {
             segs: [{ t: 'couture', pts: w }, { t: 'couture', pts: cote }, { t: 'ourlet', pts: quad(D, P(D.x - t * d.y, L), E) }, { t: dos ? 'fermeture' : 'pli', pts: [E, A] }] };
         };
         const a = pan(false), b = pan(true), p = [a, b, ceinture(W)];
-        if (r.poche === 'oui') p.push({ nom: 'Poche', coupe: '2 fois', nb: 1, segs: rect(150, 170, { haut: 'petit' }), lignes: [], crans: [] });
         const ec = Math.abs(a.long.cote - b.long.cote), T = 2 * (a.long.taille + b.long.taille);
         return { pieces: p, controles: [ok('Côté devant = côté dos', ec < 3, `écart ${ec.toFixed(1).replace('.', ',')} mm`), ok('Taille cousue = ceinture', Math.abs(T - W) < 3, `${cm(T)} pour ${cm(W)}`), ok('Hanches : aisance suffisante', r.aisance >= 20, `tour fini ${cm(qH * 4)}`)] };
       }
@@ -98,7 +101,7 @@ const Moteur = (() => {
       fournitures: (r, o) => [`Biais replié : ${Math.ceil((o.encolure + 40) / 100) * 10} cm`],
       gamme: () => ['Faire une piqûre de soutien sur les encolures.', 'Assembler les épaules et le dessus des manches.', 'Poser le biais à l’encolure, rabattre, surpiquer.', 'Assembler dessous de manche et côté en une seule couture.', 'Cranter l’arrondi sous le bras sans couper la couture.', 'Faire les ourlets des manches et du bas.'],
       trace(m, r) {
-        const qB = (m.poitrine + r.aisance) / 4, L = r.longueur, yH = 610, long2 = L > yH + 40, qH = L > 550 ? Math.max(qB, (m.hanches + r.aisance * .6) / 4) : qB, qO = qH + r.evasement;
+        const qB = (m.poitrine + r.aisance) / 4, mini = (qB - 88) * Math.tan(17 * Math.PI / 180) + (m.poitrine * .125 + 60) / Math.cos(17 * Math.PI / 180) + 130, L = r.longueur = Math.max(r.longueur, mini), yH = 610, long2 = L > yH + 40, qH = L > 550 ? Math.max(qB, (m.hanches + r.aisance * .6) / 4) : qB, qO = qH + r.evasement;
         const th = 17 * Math.PI / 180, d = P(Math.cos(th), Math.sin(th)), n = P(-d.y, d.x), ouv = m.poitrine * .125 + 60;
         let [nw, pd] = { ronde: [92, 105], v: [88, 190], bateau: [135, 65] }[r.encolure], pb = 25, dv, ds; const tete = m.poitrine < 700 ? 560 : 600;
         const col = (p, v) => v ? cub(P(0, p), P(nw * .3, p * .66), P(nw * .8, p * .25), P(nw, 0)) : cub(P(0, p), P(nw * .6, p), P(nw * .96, p * .6), P(nw, 0));
@@ -148,7 +151,7 @@ const Moteur = (() => {
     },
     pantalon: {
       nom: 'Pantalon élastiqué', mesures: ['taille', 'hanches'], tissu: 'Viscose épaisse', niveau: 'Débutant',
-      reglages: [R('longueur', 'Longueur d’entrejambe', 6, 88, 74), R('bas', 'Tour du bas de jambe', 28, 80, 48), R('aisance', 'Aisance aux hanches', 8, 24, 11), C('poche', 'Poches plaquées', { non: 'Sans', oui: 'Avec' }, 'non')],
+      reglages: [R('longueur', 'Longueur d’entrejambe', 6, 88, 74), R('bas', 'Tour du bas de jambe', 28, 80, 48), R('aisance', 'Aisance aux hanches', 8, 24, 11)],
       questions: [
         { question: 'Quelle longueur ?', options: [{ label: 'Short', reglages: { longueur: 12, bas: 64 } }, { label: 'Genou', reglages: { longueur: 30, bas: 56 } }, { label: 'Cheville', reglages: { longueur: 74 } }] },
         { question: 'Quelle largeur de jambe ?', options: [{ label: 'Resserrée', reglages: { bas: 36 } }, { label: 'Droite', reglages: { bas: 48 } }, { label: 'Très large', reglages: { bas: 70 } }] }],
@@ -164,7 +167,7 @@ const Moteur = (() => {
         const zero = (f, a, b) => { for (let i = 0; i < 40; i++) { const c = (a + b) / 2; if (f(a) * f(c) <= 0) b = c; else a = c; } return (a + b) / 2; };
         const a = jambe(false, 0, 0), d = zero(x => long(jambe(true, x, 0).entre) - long(a.entre), -20, Math.min(45, L * .6)), y = zero(x => long(jambe(true, d, x).cote) - long(a.cote), -40, 40), b = jambe(true, d, y);
         const pc = (nom, j) => ({ nom, coupe: '2 fois en miroir', nb: 1, lignes: [], crans: [[surCourbe(j.cote, 200), P(1, 0)]], segs: [{ t: 'coulisse', pts: [j.A, j.B] }, { t: 'couture', pts: j.cote }, { t: 'ourlet', pts: j.bas }, { t: 'couture', pts: j.entre }, { t: 'couture', pts: j.fourche }] });
-        const p = [pc('Jambe devant', a), pc('Jambe dos', b)]; if (r.poche === 'oui') p.push({ nom: 'Poche', coupe: '2 fois', nb: 1, segs: rect(160, 180, { haut: 'petit' }), lignes: [], crans: [] });
+        const p = [pc('Jambe devant', a), pc('Jambe dos', b)];
         const ouv = 2 * (dist(a.A, a.B) + dist(b.A, b.B)), e1 = Math.abs(long(a.cote) - long(b.cote)), e2 = Math.abs(long(a.entre) - long(b.entre));
         return { pieces: p, elastique: m.taille * .92 + 30, cote: Math.round(T / 10), dessin: { q: q - 10, CD, T, Ho: a.bas[0].x, Hi: a.bas[1].x }, controles: [ok('Côté devant = côté dos', e1 < 3, `écart ${e1.toFixed(1).replace('.', ',')} mm`), ok('Entrejambe devant = dos', e2 < 3, `écart ${e2.toFixed(1).replace('.', ',')} mm`), ok('S’enfile sans ouverture', ouv >= H, `${cm(ouv)} pour ${cm(H)} de hanches`), ok('Tour de cuisse suffisant', cu >= H * .62, cm(cu)), ok('Tour du bas de jambe', true, cm(bas) + (bas > r.bas + 1 ? ', élargi pour suivre la cuisse' : ''))] };
       }
@@ -199,23 +202,58 @@ const Moteur = (() => {
     v = Number(v); return [d.id, Number.isFinite(v) && brut[d.id] !== '' && brut[d.id] != null ? Math.min(d.max, Math.max(d.min, Math.round(v / d.pas) * d.pas)) : d.def];
   }));
 
+  /* Noms des bords, dans l'ordre du tracé, et identité des pièces : les techniques s'en servent. */
+  const BORDS = { trapeze: ['taille', 'cote', 'bas', 'milieu'], cercle: ['taille', 'cote', 'bas', 'milieu'], kimono: ['encolure', 'epaule', 'bas_manche', 'cote', 'bas', 'milieu'], pantalon: ['taille', 'cote', 'bas', 'entrejambe', 'fourche'], cape: ['encolure', 'ouverture', 'bas', 'milieu'], tablier: ['haut', 'emmanchure', 'cote', 'bas', 'milieu'], sac: ['haut', 'cote', 'angle', 'fond', 'milieu'], plat: ['haut', 'cote', 'bas', 'milieu'] };
+  const IDS = { trapeze: ['devant', 'dos', 'ceinture'], cercle: ['devant', 'ceinture'], kimono: ['devant', 'dos'], pantalon: ['devant', 'dos'] };
+  const ech = (pts, y) => { for (let i = 1; i < pts.length; i++) if (pts[i].y >= y) { const a = pts[i - 1], b = pts[i], k = (y - a.y) / (b.y - a.y || 1); return a.x + (b.x - a.x) * Math.max(0, Math.min(1, k)); } return pts[pts.length - 1].x; };
+  /* Passage entre la pièce à plat et le vêtement dessiné. Identique sauf pour les formes en arc et le pantalon. */
+  function repere(o, modele, r, m) {
+    let g = {}, vc = q => q, vp = q => q; const L = r.longueur;
+    if (modele === 'cercle' || modele === 'cape') {
+      const pl = r.ampleur === 'entier', cape = modele === 'cape', ra = cape ? r.cou / Math.PI / (pl ? 2 : 1) : (m.taille + 10) / 4 / (pl ? Math.PI / 2 : Math.PI / 4), a = cape || pl ? Math.PI / 2 : Math.PI / 4, w = cape ? 62 : m.taille / 3.6, W = cape ? Math.max(210, 120 + L * (pl ? .72 : .42)) : w + L * (pl ? .62 : .34), f = cape ? .06 : .1;
+      const x1 = Math.min(205, W * .95), y1 = Math.min(150, L * .4), b = cape ? cub(P(w, 0), P(w + 70, 22), P(Math.min(190, W * .9), 50), P(x1, y1)).concat(quad(P(x1, y1), P(W * .96, L * .6), P(W, L * .94)).slice(1)) : cub(P(w, 0), P(w * 1.25, L * .2), P(W * .85, L * .5), P(W, L * .9));
+      g = { ra, a, w, W, L, bord: b }; vc = q => { const d = Math.hypot(q.x, q.y) - ra, u = Math.atan2(q.x, q.y) / a, y = d * (1 - f * u * u); return P(u * ech(b, Math.max(0, y)), y); }; vp = q => { const u = Math.max(-1, Math.min(1, q.x / (ech(b, Math.max(0, q.y)) || 1))), d = q.y / (1 - f * u * u); return P(Math.sin(u * a) * (ra + d), Math.cos(u * a) * (ra + d)); };
+    } else if (modele === 'pantalon') {
+      const q0 = o.dessin.q, w = Math.min(q0, m.taille / 3.7), k = y => y < 0 ? w / q0 : y < 215 ? w / q0 + (1 - w / q0) * Math.sin(y / 215 * Math.PI / 2) : 1; g = { w }; vc = q => P(Math.max(q.x * k(q.y), q.y < o.dessin.CD + 12 ? 0 : Math.min(14, (q.y - o.dessin.CD - 12) * .28)), q.y); vp = q => P(q.x / k(q.y), q.y);
+    }
+    if (modele === 'sac') vc = q => P(Math.max(-r.largeur / 2, Math.min(r.largeur / 2, q.x)), Math.min(r.hauteur, q.y));
+    o.geo = g; o.versCroquis = vc; o.versPiece = vp;
+  }
+  const copie = p => ({ ...p, segs: p.segs.map(s => ({ ...s, pts: [...s.pts] })), lignes: p.lignes.map(l => ({ ...l })), crans: [...p.crans] });
+
   /* entrée en cm, sortie en mm */
-  function calcule({ modele, reglages, mesures, marge = 1, ourlet = 3, laize = 140 }) {
+  function calcule({ modele, reglages, mesures, marge = 1, ourlet = 3, laize = 140, techniques = [], traits = {} }) {
     const M = MODELES[modele], r0 = borne(modele, reglages), r = Object.fromEntries(M.reglages.map(d => [d.id, d.choix ? r0[d.id] : r0[d.id] * 10]));
-    const m = Object.fromEntries(Object.entries(mesures).map(([k, v]) => [k, v * 10])), o = M.trace(m, r);
-    const v = { couture: marge * 10, ourlet: ourlet * 10, petit: 20, fermeture: 15, coulisse: 45, pli: 0 };
+    const m = Object.fromEntries(Object.entries(mesures).map(([k, v]) => [k, v * 10])), TK = typeof Techniques === 'undefined' ? null : Techniques, liste = TK ? TK.valide(modele, techniques, traits) : [], jeu = liste.map(t => ({ ...t }));
+    jeu.forEach(t => TK.T[t.type].avant?.(r, t, modele));
+    const o = M.trace(m, r); Object.assign(o, { deco: [], notes: [], infos: [], echecs: [] }); repere(o, modele, r, m);
+    o.pieces.forEach((p, i) => { p.id = (IDS[modele] || ['devant'])[i]; if (p.id === 'devant' || p.id === 'dos') p.segs.forEach((s, k) => s.n = BORDS[modele][k]); });
+    const c = TK && TK.contexte(o, r, m, modele, traits), phase = f => jeu.forEach((t, i) => { const d = TK.T[t.type]; if (d[f]) { c.nom = d.nom; c.rang = i; d[f](c, t); } });
+    phase('silhouette'); o.formes = o.pieces.filter(p => p.id === 'devant' || p.id === 'dos').map(copie); if (c) { phase('doubler'); phase('interieur'); phase('ajout'); }
+    verifie(o, modele, m);
+    const v = { couture: marge * 10, ourlet: ourlet * 10, petit: 20, fermeture: 15, coulisse: 45, fente: 30, bord: 10, pli: 0 };
     o.pieces.forEach(p => {
-      const c = marges(p.segs, v), b = boite(c), mv = q => P(q.x - b.x, q.y - b.y);
-      p.segs = p.segs.map(s => ({ t: s.t, pts: s.pts.map(mv) })); p.coupeLigne = c.map(mv); p.couture = p.segs.flatMap(s => s.pts.slice(0, -1));
-      p.lignes = p.lignes.map(l => ({ s: l.s, pts: l.pts.map(mv) })); p.crans = p.crans.map(([q, n]) => [mv(q), add(mv(q), n, 8)]);
-      p.w = b.w; p.h = b.h; p.c = centre(p.coupeLigne); p.etroit = b.w < 130;
+      const cp = p.pli ? auPli(marges(p.segs, v)) : marges(p.segs, v), b = boite(cp), mv = q => P(q.x - b.x, q.y - b.y);
+      p.segs = p.segs.map(s => ({ t: s.t, n: s.n, pts: s.pts.map(mv) })); p.coupeLigne = cp.map(mv); p.couture = p.segs.flatMap(s => s.pts.slice(0, -1));
+      p.lignes = p.lignes.map(l => ({ ...l, pts: l.pts.map(mv) })); p.crans = p.crans.map(([q, n]) => [mv(q), add(mv(q), n, 8)]);
+      if (p.tissu) p.coupe += p.tissu === 'doublure' ? ', en doublure' : ', en tissu contraste';
+      if (croisee(p.coupeLigne)) o.controles.push(ok(`Angle très fermé sur « ${p.nom} »`, false, 'redessiner la marge à la règle à cet endroit'));
+      p.w = b.w; p.h = b.h; p.c = centre(p.coupeLigne); if (!dedans(p.c, p.coupeLigne)) { const q = p.coupeLigne.map(a => P((a.x + p.c.x) / 2, (a.y + p.c.y) / 2)).find(a => dedans(a, p.coupeLigne)); if (q) p.c = q; } p.etroit = b.w < 130;
       p.fil = p.etroit ? [P(b.w * .22, b.h * .3), P(b.w * .22, b.h * .7)] : [P(p.c.x + Math.min(70, b.w * .22), p.c.y - Math.min(130, b.h * .2)), P(p.c.x + Math.min(70, b.w * .22), p.c.y + Math.min(130, b.h * .2))];
     });
-    o.plan = planCoupe(o.pieces, laize * 10);
+    const prin = o.pieces.filter(p => !p.tissu); o.plan = planCoupe(prin, laize * 10);
     o.controles.push(ok(`Tient dans une laize de ${laize} cm`, o.plan.ok, o.plan.ok ? `${(o.plan.metrage / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} m de tissu` : 'pièce trop large, choisir plus large ou ajouter une couture'));
-    o.reglages = r0; o.modele = modele; o.nom = M.nom;
-    o.fournitures = M.fournitures(r, o); o.gamme = M.gamme(r).filter(Boolean);
+    o.reglages = r0; o.modele = modele; o.nom = M.nom; o.techniques = liste.filter((_, i) => !o.echecs.includes(i));
+    o.fournitures = [...M.fournitures(r, o).filter(f => !(o.sansZip && /Fermeture/.test(f))), ...['doublure', 'contraste'].flatMap(t => { const L = o.pieces.filter(p => p.tissu === t); return L.length ? [`${t === 'doublure' ? 'Doublure' : 'Tissu contraste'} : ${(planCoupe(L, laize * 10).metrage / 100).toLocaleString('fr-FR')} m en ${laize} cm`] : []; }), ...(c?._f || [])];
+    const g = M.gamme(r).filter(Boolean).filter(x => !(o.sansZip && /fermeture/i.test(x))); o.gamme = c ? [...c._av, ...g.slice(0, -1), ...c._ap, ...g.slice(-1)] : g;
     return o;
+  }
+  /* Après les techniques : les bords qui se cousent ensemble ont-ils encore la même longueur ? */
+  function verifie(o, modele, m) {
+    const T = (id, n) => o.pieces.filter(p => p.id === id && !p.tissu || p.id === id && p.tissu === 'contraste').reduce((s, p) => s + (n === 'cote' ? p.comp || 0 : 0) + p.segs.filter(x => x.n === n).reduce((a, x) => a + long(x.pts), 0), 0);
+    if (!o.pieces.some(p => p.id === 'dos')) return;
+    [['cote', 'Côté devant = côté dos'], ['epaule', 'Épaule devant = dos'], ['entrejambe', 'Entrejambe devant = dos']].forEach(([n, nom]) => { const a = T('devant', n), b = T('dos', n); if (!a && !b) return; const e = Math.abs(a - b), k = o.controles.find(c => c.nom === nom), d = { nom, ok: e < 4, detail: e < 4 ? `écart ${e.toFixed(1).replace('.', ',')} mm` : `${cm(a)} contre ${cm(b)} : reporter le même changement sur l’autre pièce` }; if (k) Object.assign(k, d); else if (n !== 'epaule' || modele === 'kimono') o.controles.push(d); });
+    if (modele === 'kimono') { const e = 2 * (T('devant', 'encolure') + T('dos', 'encolure')), t = m.poitrine < 700 ? 560 : 600, k = o.controles.find(c => /tête/.test(c.nom)), ouvert = o.pieces.some(p => p.id === 'devant' && p.segs.some(s => s.n === 'parementure' || s.t === 'fermeture')); o.encolure = e; if (k) Object.assign(k, { ok: ouvert || e >= t - 2, detail: ouvert ? 'devant ouvert' : `encolure ${cm(e)}` }); }
   }
 
   /* Tissu plié en deux dans la longueur : le pli est à gauche. */
@@ -282,7 +320,7 @@ const Moteur = (() => {
     k.trait(dec(p.coupeLigne, x, y), { e: .5, ferme: true });
     k.trait(dec(p.couture, x, y), { e: .25, tirets: '3 2', ferme: true, c: '.45 .45 .45' });
     p.segs.filter(s => s.t === 'pli').forEach(s => { k.trait(dec(s.pts, x, y), { e: .9 }); const a = s.pts[0], b = s.pts[1]; k.texte('Placer sur le pli du tissu', x + (a.x + b.x) / 2 + 6, y + (a.y + b.y) / 2, 4, { rot: -Math.PI / 2, centre: true }); });
-    p.lignes.forEach(l => k.trait(dec(l.pts, x, y), { e: .3, tirets: l.s === 'pliure' ? '8 2 1.5 2' : '' }));
+    p.lignes.forEach(l => { const q = dec(l.pts, x, y); k.trait(q, { e: l.s === 'repere' ? .4 : .3, tirets: l.s === 'pliure' ? '8 2 1.5 2' : l.s === 'repere' ? '2 1.2' : '' }); if (l.txt) k.texte(l.txt, q[0].x + 3, q[0].y + 6, 3.4); });
     p.crans.forEach(c => k.trait(dec(c, x, y), { e: .7 }));
     const [a, b] = dec(p.fil, x, y); k.trait([a, b], { e: .35 }); [[a, 1], [b, -1]].forEach(([q, s]) => k.trait([P(q.x - 2, q.y + 5 * s), q, P(q.x + 2, q.y + 5 * s)], { e: .35 }));
     const rot = p.etroit ? -Math.PI / 2 : 0, cx = x + (p.etroit ? p.w * .5 : p.c.x - Math.min(20, p.w * .06)), cy = y + p.c.y, L = (s, i, t, g) => k.texte(s, cx + (rot ? i : 0), cy + (rot ? 0 : i), t, { rot, centre: true, gras: g });
@@ -296,7 +334,7 @@ const Moteur = (() => {
     k.texte(o.nom, 15, y, 11, { gras: true }); k.texte(cfg.sous, 15, y + 8, 4.6); y += 20;
     const bloc = (t, x, yy) => { k.texte(t, x, yy, 4.8, { gras: true }); return yy + 6.5; };
     let a = bloc('Réglages', 15, y), b = bloc('À prévoir', 110, y);
-    [...cfg.lignes].forEach(l => { k.texte(l, 15, a, 3.8); a += 5.4; });
+    [...cfg.lignes].forEach(l => { a = k.para(l, 15, a, 88, 3.8); });
     [`Tissu : ${cfg.tissu}`, `Métrage : ${(o.plan.metrage / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} m en ${cfg.laize} cm de large`, ...o.fournitures].forEach(l => { b = k.para(l, 110, b, 85, 3.8); });
     y = Math.max(a, b) + 6; y = bloc('Imprimer à 100 %, sans ajuster à la page', 15, y);
     y = k.para('Mesurer ce carré avant de couper : il doit faire 5 cm de côté. Sinon, corriger l’échelle dans la fenêtre d’impression.', 72, y + 2, 122, 3.8) - 13;
@@ -313,9 +351,11 @@ const Moteur = (() => {
     k = crayon(); y = 22; k.texte('Coupe et montage', 15, y, 8, { gras: true }); y += 11;
     y = k.para(`Tissu endroit contre endroit, laize ${cfg.laize} cm. ` + (o.plan.bords ? 'En haut : lisières ramenées au milieu, un pli de chaque côté. Dessous : pli à gauche.' : 'Le pli est à gauche.'), 15, y, 180, 3.8);
     const s = Math.min(88 / o.plan.w, 235 / o.plan.h); k.trait([P(15, y), P(15 + o.plan.w * s, y), P(15 + o.plan.w * s, y + o.plan.h * s), P(15, y + o.plan.h * s)], { e: .2, ferme: true, c: '.5 .5 .5' }); k.trait([P(15, y), P(15, y + o.plan.h * s)], { e: .8 }); if (o.plan.bords) k.trait([P(15 + o.plan.w * s, y), P(15 + o.plan.w * s, y + o.plan.yd * s)], { e: .8 }); mini(k, o.plan.pos, 15, y, s);
-    let yy = bloc('Montage', 112, y + 2); o.gamme.forEach((g, i) => { k.texte(i + 1 + '.', 112, yy, 3.8, { gras: true }); yy = k.para(g, 118, yy, 76, 3.8) + 1.5; });
-    yy = bloc('Contrôles du tracé', 112, yy + 4); o.controles.forEach(c => { yy = k.para(`${c.ok ? 'OK' : 'À revoir'} : ${c.nom}, ${c.detail}`, 112, yy, 82, 3.5) + .8; });
-    k.para('Patron généré par une maquette, non essayé sur tissu. Coudre une toile d’essai avant de couper le tissu définitif.', 112, yy + 5, 82, 3.6, { gras: true });
+    let gx = 112, gl = 82; const saut = h => { if (yy + h < 284) return; pages.push({ k, ...A }); k = crayon(); gx = 15; gl = 180; yy = 24; };
+    let yy = bloc('Montage', 112, y + 2); o.gamme.forEach((g, i) => { saut(larg(g, 3.8) / (gl - 8) * 5.4 + 8); k.texte(i + 1 + '.', gx, yy, 3.8, { gras: true }); yy = k.para(g, gx + 7, yy, gl - 8, 3.8) + 1.5; });
+    if (o.notes.length) { saut(30); yy = bloc('À régler à la main, non calculé', gx, yy + 4); o.notes.forEach(n => { saut(16); yy = k.para('• ' + n, gx, yy, gl, 3.8) + 1; }); }
+    saut(30); yy = bloc('Contrôles du tracé', gx, yy + 4); o.controles.forEach(c => { saut(12); yy = k.para(`${c.ok ? 'OK' : 'À revoir'} : ${c.nom}, ${c.detail}`, gx, yy, gl, 3.5) + .8; }); saut(22);
+    k.para('Patron généré par une maquette, non essayé sur tissu. Coudre une toile d’essai avant de couper le tissu définitif.', gx, yy + 5, gl, 3.6, { gras: true });
     pages.push({ k, ...A });
     if (f.t.length) f.t.forEach(t => {
       k = crayon(); k.o.push('q 10 10 190 277 re W n 1 0 0 1 ' + (10 - t.c * PAS.x) + ' ' + (10 - t.r * PAS.y) + ' cm /P Do Q');
@@ -336,7 +376,7 @@ const Moteur = (() => {
     const xr = s0.length; s0 += `xref\n0 ${ob.length}\n0000000000 65535 f \n` + pos.slice(1).map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${ob.length} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
     return { octets: Uint8Array.from(s0, c => c.charCodeAt(0)), pages: pages.length, feuille: f };
   }
-  const laizes = pieces => [110, 140, 150, 280].map(l => ({ laize: l, ...planCoupe(pieces, l * 10) }));
-  return { MODELES, laizes, borne, calcule, feuille, pdf, PAS, long, boite };
+  const laizes = pieces => [110, 140, 150, 280].map(l => ({ laize: l, ...planCoupe(pieces.filter(p => !p.tissu), l * 10) }));
+  return { MODELES, laizes, borne, calcule, feuille, pdf, PAS, long, boite, outils: { P, add, dist, long, cub, quad, surCourbe, rect, dedans, centre, aire } };
 })();
 if (typeof module !== 'undefined') module.exports = Moteur;

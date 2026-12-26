@@ -9,7 +9,7 @@ Maquette : aucun patron n'a encore été cousu, faire une toile d'essai.
 3. Au premier appel à l'IA, entrer le code d'accès.
 
 ## Fichiers
-- `index.html` : écrans. `engine.js` : calcul des patrons et PDF. `catalogue.js` : liste des vêtements.
+- `index.html` : écrans. `engine.js` : calcul des patrons et PDF. `techniques.js` : bibliothèque de techniques (poches, découpes, volants, ouvertures…). `catalogue.js` : liste des vêtements.
 - `config.js` : adresse du relais, sans secret.
 - `serveur/` : copie du relais déployé sur Supabase (projet atelier-patron, fonction `atelier`).
 
@@ -19,3 +19,6 @@ Maquette : aucun patron n'a encore été cousu, faire une toile d'essai.
 - Facultatifs : `MODELE_ANALYSE` (gemini-3.8-flash), `MODELE_IMAGE` (gemini-nano-banana-3).
 
 Limites par jour pour tout le site : 300 analyses, 40 images (constante QUOTA dans `serveur/index.ts`).
+
+## Ajouter une technique
+Une entrée dans `T`, fichier `techniques.js` : nom, modèles concernés, paramètres, puis une fonction `silhouette` (change la forme), `interieur` (coupe les pièces) ou `ajout` (pose dessus). L'IA et l'écran « Réglages fins » la découvrent seuls.
