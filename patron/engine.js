@@ -227,7 +227,7 @@ const Moteur = (() => {
   function calcule({ modele, reglages, mesures, marge = 1, ourlet = 3, laize = 140, techniques = [], traits = {} }) {
     const M = MODELES[modele], r0 = borne(modele, reglages), r = Object.fromEntries(M.reglages.map(d => [d.id, d.choix ? r0[d.id] : r0[d.id] * 10]));
     const m = Object.fromEntries(Object.entries(mesures).map(([k, v]) => [k, v * 10])), TK = typeof Techniques === 'undefined' ? null : Techniques, liste = TK ? TK.valide(modele, techniques, traits) : [], jeu = liste.map(t => ({ ...t }));
-    jeu.forEach(t => TK.T[t.type].avant?.(r, t, modele, m));
+    jeu.forEach(t => TK.T[t.type].avant?.(r, t, modele, m, traits));
     const o = M.trace(m, r); Object.assign(o, { deco: [], notes: [], details: [], infos: [], echecs: [] }); repere(o, modele, r, m);
     o.pieces.forEach((p, i) => { p.id = (M.ids || IDS[modele] || ['devant'])[i]; const bo = p.id === 'manche' ? M.bordsManche : p.id === 'devant' || p.id === 'dos' ? M.bords || BORDS[modele] : null; if (bo) p.segs.forEach((s, k) => s.n = bo[k] || 'bord'); });
     const c = TK && TK.contexte(o, r, m, modele, traits), phase = f => jeu.forEach((t, i) => { const d = TK.T[t.type]; if (d[f]) { c.nom = d.nom; c.rang = i; d[f](c, t); } });
@@ -248,7 +248,7 @@ const Moteur = (() => {
     o.reglages = r0; o.modele = modele; o.nom = M.nom; o.techniques = liste.filter((_, i) => !o.echecs.includes(i));
     o.fournitures = [...M.fournitures(r, o).filter(f => !(o.sansZip && /Fermeture/.test(f))), ...['doublure', 'contraste'].flatMap(t => { const L = o.pieces.filter(p => p.tissu === t); return L.length ? [`${t === 'doublure' ? 'Doublure' : 'Tissu contraste'} : ${(planCoupe(L, laize * 10).metrage / 100).toLocaleString('fr-FR')} m en ${laize} cm`] : []; }), ...(c?._f || [])];
     const g = M.gamme(r).filter(Boolean).filter(x => !(o.sansZip && /fermeture/i.test(x))); o.gamme = c ? [...c._av, ...g.slice(0, -1), ...c._ap, ...g.slice(-1)] : g;
-    if (M.vue) o.vues = { devant: M.vue(o, r, m, 'devant'), dos: M.vue(o, r, m, 'dos') };
+    if (M.vue) { const v = M.vue(o, r, m, 'devant'); if (v) o.vues = { devant: v, dos: M.vue(o, r, m, 'dos') }; }
     return o;
   }
   /* Après les techniques : les bords qui se cousent ensemble ont-ils encore la même longueur ? */
