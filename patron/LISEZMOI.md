@@ -22,3 +22,7 @@ Limites par jour pour tout le site : 300 analyses, 40 images (constante QUOTA da
 
 ## Ajouter une technique
 Une entrée dans `T`, fichier `techniques.js` : nom, modèles concernés, paramètres, puis une fonction `silhouette` (change la forme), `interieur` (coupe les pièces) ou `ajout` (pose dessus). L'IA et l'écran « Réglages fins » la découvrent seuls.
+
+## Bases et techniques ajoutées
+
+`bases.js` se charge après `techniques.js`. Il ajoute 5 bases (corsage à manches montées, jupe froncée, couvre-chef, bagagerie, petit accessoire) et 17 techniques, soit 13 bases et 40 techniques au total. Une base fournit `trace` (pièces), `vue` (croquis) et, si besoin, `genres` (tailles propres à chaque genre).
