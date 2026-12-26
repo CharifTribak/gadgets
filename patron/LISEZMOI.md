@@ -1,0 +1,21 @@
+# Atelier patron
+
+Idée (photos, croquis, texte), mesures, croquis corrigé en boucle, matière, image par Nano Banana 3, patron PDF à l'échelle 1, demande à une couturière.
+Maquette : aucun patron n'a encore été cousu, faire une toile d'essai.
+
+## Installation (Android, Chrome)
+1. Ouvrir https://chariftribak.github.io/gadgets/patron/
+2. Menu ⋮ → « Installer l'application ».
+3. Au premier appel à l'IA, entrer le code d'accès.
+
+## Fichiers
+- `index.html` : écrans. `engine.js` : calcul des patrons et PDF. `catalogue.js` : liste des vêtements.
+- `config.js` : adresse du relais, sans secret.
+- `serveur/` : copie du relais déployé sur Supabase (projet atelier-patron, fonction `atelier`).
+
+## Secrets, dans Supabase uniquement
+- `GEMINI_API_KEY` : clé Gemini payante.
+- `CODE_ACCES` : 8 caractères minimum. Le changer coupe l'accès à tous les appareils.
+- Facultatifs : `MODELE_ANALYSE` (gemini-3.8-flash), `MODELE_IMAGE` (gemini-nano-banana-3).
+
+Limites par jour pour tout le site : 300 analyses, 40 images (constante QUOTA dans `serveur/index.ts`).
