@@ -1,5 +1,5 @@
-const V = 'patron-v4';
-const FILES = ['./', 'index.html', 'engine.js', 'techniques.js', 'catalogue.js', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const V = 'patron-v5';
+const FILES = ['./', 'index.html', 'engine.js', 'techniques.js', 'bases.js', 'catalogue.js', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES))); self.skipWaiting(); });
 // ne supprime que ses propres anciens caches, les autres gadgets partagent la même origine
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('patron-') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
