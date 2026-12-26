@@ -226,7 +226,7 @@ const Moteur = (() => {
     const M = MODELES[modele], r0 = borne(modele, reglages), r = Object.fromEntries(M.reglages.map(d => [d.id, d.choix ? r0[d.id] : r0[d.id] * 10]));
     const m = Object.fromEntries(Object.entries(mesures).map(([k, v]) => [k, v * 10])), TK = typeof Techniques === 'undefined' ? null : Techniques, liste = TK ? TK.valide(modele, techniques, traits) : [], jeu = liste.map(t => ({ ...t }));
     jeu.forEach(t => TK.T[t.type].avant?.(r, t, modele));
-    const o = M.trace(m, r); Object.assign(o, { deco: [], notes: [], infos: [], echecs: [] }); repere(o, modele, r, m);
+    const o = M.trace(m, r); Object.assign(o, { deco: [], notes: [], details: [], infos: [], echecs: [] }); repere(o, modele, r, m);
     o.pieces.forEach((p, i) => { p.id = (IDS[modele] || ['devant'])[i]; if (p.id === 'devant' || p.id === 'dos') p.segs.forEach((s, k) => s.n = BORDS[modele][k]); });
     const c = TK && TK.contexte(o, r, m, modele, traits), phase = f => jeu.forEach((t, i) => { const d = TK.T[t.type]; if (d[f]) { c.nom = d.nom; c.rang = i; d[f](c, t); } });
     phase('silhouette'); o.formes = o.pieces.filter(p => p.id === 'devant' || p.id === 'dos').map(copie); if (c) { phase('doubler'); phase('interieur'); phase('ajout'); }
@@ -329,6 +329,15 @@ const Moteur = (() => {
   function pdf(o, cfg) {
     const A = { w: 210, h: 297 }, pages = [], k0 = crayon(), M = MODELES[o.modele], f = feuille(o.pieces, cfg.format), K = 72 / 25.4;
     f.pos.forEach(q => dessinePiece(k0, q, o.nom + ', ' + cfg.sous));
+    // le vêtement : image et croquis
+    const im = [], met = (kk, g, x, y, w, h) => { const e = Math.min(w / g.w, h / g.h), a = g.w * e, b = g.h * e, X = x + (w - a) / 2; im.includes(g) || im.push(g); kk.o.push(`q ${a} 0 0 ${-b} ${X} ${y + b} cm /I${im.indexOf(g)} Do Q`); return { x: X, y, w: a, h: b }; };
+    if (cfg.photo || cfg.croquis?.length) {
+      const kk = crayon(); kk.texte(o.nom, 15, 24, 11, { gras: true }); kk.texte(cfg.sous, 15, 32, 4.6); let bas; const cr = cfg.croquis || [];
+      if (cfg.photo) { const f = met(kk, cfg.photo, 15, 40, 122, 153); kk.texte('Image générée par IA, indicative. Le tracé fait foi.', 15, 40 + f.h + 6, 3.6); cr.forEach((g, i) => { const z = met(kk, g, 143, 40 + i * 80, 52, 66); kk.texte(g.titre, 169, 40 + i * 80 + z.h + 6, 3.8, { centre: true }); }); bas = 40 + Math.max(f.h, cr.length * 80) + 18; }
+      else { const w = 180 / cr.length; bas = 40; cr.forEach((g, i) => { const z = met(kk, g, 15 + i * w, 42, w - 6, 150); kk.texte(g.titre, 15 + i * w + (w - 6) / 2, 42 + z.h + 7, 4, { centre: true }); bas = Math.max(bas, 42 + z.h + 20); }); }
+      if (o.details.length) { kk.texte('Détails décoratifs', 15, bas, 4.8, { gras: true }); bas += 6.5; o.details.forEach(d => { bas = kk.para('• ' + d, 15, bas, 180, 3.8); }); }
+      if (cfg.mention) kk.para(cfg.mention, 15, 272, 180, 3.2, { c: '.35 .35 .35' }); pages.push({ k: kk, ...A });
+    }
     // couverture
     let k = crayon(), y = 24;
     k.texte(o.nom, 15, y, 11, { gras: true }); k.texte(cfg.sous, 15, y + 8, 4.6); y += 20;
@@ -370,7 +379,8 @@ const Moteur = (() => {
     ob[1] = '<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>';
     ob[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'; ob[4] = ob[3].replace('/Helvetica', '/Helvetica-Bold');
     ob[5] = flux(k0.o.join('\n'), `/Type /XObject /Subtype /Form /BBox [-20 -20 ${Math.ceil(f.w + 40)} ${Math.ceil(f.h + 40)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> `);
-    const ids = pages.map((p, i) => { const n = 6 + i * 2; ob[n + 1] = flux(`q ${K} 0 0 ${-K} 0 ${p.h * K} cm\n${p.k.o.join('\n')}\nQ`); ob[n] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(p.w * K).toFixed(3)} ${(p.h * K).toFixed(3)}] /Contents ${n + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /P 5 0 R >> >> >>`; return n; });
+    const ids = pages.map((p, i) => { const n = 6 + i * 2; ob[n + 1] = flux(`q ${K} 0 0 ${-K} 0 ${p.h * K} cm\n${p.k.o.join('\n')}\nQ`); ob[n] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(p.w * K).toFixed(3)} ${(p.h * K).toFixed(3)}] /Contents ${n + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /P 5 0 R ${im.map((_, j) => `/I${j} ${6 + pages.length * 2 + j} 0 R`).join(' ')} >> >> >>`; return n; });
+    im.forEach((g, j) => ob[6 + pages.length * 2 + j] = flux(g.bin, `/Type /XObject /Subtype /Image /Width ${g.w} /Height ${g.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode `));
     ob[2] = `<< /Type /Pages /Kids [${ids.map(i => i + ' 0 R').join(' ')}] /Count ${ids.length} >>`;
     let s0 = '%PDF-1.4\n'; const pos = []; for (let i = 1; i < ob.length; i++) { pos[i] = s0.length; s0 += `${i} 0 obj\n${ob[i]}\nendobj\n`; }
     const xr = s0.length; s0 += `xref\n0 ${ob.length}\n0000000000 65535 f \n` + pos.slice(1).map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${ob.length} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
