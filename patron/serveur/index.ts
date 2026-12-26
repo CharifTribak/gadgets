@@ -26,7 +26,9 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return dit(405, "methode");
   const cle = (Deno.env.get("GEMINI_API_KEY") ?? "").trim(), acces = (Deno.env.get("CODE_ACCES") ?? "").trim();
-  if (!cle || acces.length < 8) return dit(503, "a_configurer");
+  // Dit quel secret manque, jamais sa valeur.
+  const etat = !cle && !acces ? "manque_deux" : !cle ? "manque_cle" : !acces ? "manque_code" : acces.length < 8 ? "code_court" : "";
+  if (etat) { console.warn("configuration", etat); return dit(503, etat); }
   if (!await pareil((req.headers.get("x-code") ?? "").trim(), acces)) { await new Promise((r) => setTimeout(r, 1200)); return dit(401, "code_acces"); }
   if (Number(req.headers.get("content-length") ?? 0) > 9_000_000) return dit(413, "trop_lourd");
   let c; try { c = await req.json(); } catch { return dit(400, "requete"); }
