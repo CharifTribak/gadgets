@@ -227,33 +227,33 @@ const Moteur = (() => {
   function calcule({ modele, reglages, mesures, marge = 1, ourlet = 3, laize = 140, techniques = [], traits = {} }) {
     const M = MODELES[modele], r0 = borne(modele, reglages), r = Object.fromEntries(M.reglages.map(d => [d.id, d.choix ? r0[d.id] : r0[d.id] * 10]));
     const m = Object.fromEntries(Object.entries(mesures).map(([k, v]) => [k, v * 10])), TK = typeof Techniques === 'undefined' ? null : Techniques, liste = TK ? TK.valide(modele, techniques, traits) : [], jeu = liste.map(t => ({ ...t }));
-    jeu.forEach(t => TK.T[t.type].avant?.(r, t, modele, m, traits));
-    const o = M.trace(m, r); Object.assign(o, { deco: [], notes: [], details: [], infos: [], echecs: [] }); repere(o, modele, r, m);
+    [...jeu].sort((a, b) => (TK.T[b.type].tot ? 1 : 0) - (TK.T[a.type].tot ? 1 : 0)).forEach(t => TK.T[t.type].avant?.(r, t, modele, m, traits));
+    const o = M.trace(m, r); Object.assign(o, { techJupe: !!r.techJupe, deco: [], notes: [], details: [], infos: [], echecs: [] }); repere(o, modele, r, m);
     o.pieces.forEach((p, i) => { p.id = (M.ids || IDS[modele] || ['devant'])[i]; const bo = p.id === 'manche' ? M.bordsManche : p.id === 'devant' || p.id === 'dos' ? M.bords || BORDS[modele] : null; if (bo) p.segs.forEach((s, k) => s.n = bo[k] || 'bord'); });
     const c = TK && TK.contexte(o, r, m, modele, traits), phase = f => jeu.forEach((t, i) => { const d = TK.T[t.type]; if (d[f]) { c.nom = d.nom; c.rang = i; d[f](c, t); } });
-    phase('silhouette'); o.formes = o.pieces.filter(p => p.id === 'devant' || p.id === 'dos').map(copie); if (c) { phase('doubler'); phase('interieur'); phase('ajout'); }
+    phase('silhouette'); o.formes = o.pieces.filter(p => p.id === 'devant' || p.id === 'dos').map(copie); if (c) { phase('doubler'); phase('interieur'); phase('ajout'); phase('asym'); }
     verifie(o, modele, m);
     const v = { couture: marge * 10, ourlet: ourlet * 10, petit: 20, fermeture: 15, coulisse: 45, fente: 30, bord: 10, pli: 0 };
     o.pieces.forEach(p => {
       const cp = p.pli ? auPli(marges(p.segs, v)) : marges(p.segs, v), b = boite(cp), mv = q => P(q.x - b.x, q.y - b.y);
-      p.segs = p.segs.map(s => ({ t: s.t, n: s.n, pts: s.pts.map(mv) })); p.coupeLigne = cp.map(mv); p.couture = p.segs.flatMap(s => s.pts.slice(0, -1));
+      p.segs = p.segs.map(s => ({ t: s.t, n: s.n, pts: s.pts.map(mv) })); p.dep = { x: b.x, y: b.y }; p.coupeLigne = cp.map(mv); p.couture = p.segs.flatMap(s => s.pts.slice(0, -1));
       p.lignes = p.lignes.map(l => ({ ...l, pts: l.pts.map(mv) })); p.crans = p.crans.map(([q, n]) => [mv(q), add(mv(q), n, 8)]);
       if (p.tissu) p.coupe += p.tissu === 'doublure' ? ', en doublure' : ', en tissu contraste';
       if (croisee(p.coupeLigne)) o.controles.push(ok(`Angle très fermé sur « ${p.nom} »`, false, 'redessiner la marge à la règle à cet endroit'));
       p.w = b.w; p.h = b.h; p.c = centre(p.coupeLigne); if (!dedans(p.c, p.coupeLigne)) { const q = p.coupeLigne.map(a => P((a.x + p.c.x) / 2, (a.y + p.c.y) / 2)).find(a => dedans(a, p.coupeLigne)); if (q) p.c = q; } p.etroit = b.w < 130;
       p.fil = p.etroit ? [P(b.w * .22, b.h * .3), P(b.w * .22, b.h * .7)] : [P(p.c.x + Math.min(70, b.w * .22), p.c.y - Math.min(130, b.h * .2)), P(p.c.x + Math.min(70, b.w * .22), p.c.y + Math.min(130, b.h * .2))];
     });
-    const prin = o.pieces.filter(p => !p.tissu); o.plan = planCoupe(prin, laize * 10);
+    const prin = o.pieces.filter(p => !p.tissu && !p.plat), plats = o.pieces.filter(p => !p.tissu && p.plat); o.plan = planCoupe(prin, laize * 10); if (plats.length) { const q = placer(plats.map(p => ({ ...p, nb: 1 })), laize * 20, false); o.planPlat = q; o.plan = { ...o.plan, ok: o.plan.ok && q.ok, metrage: o.plan.metrage + q.metrage }; }
     o.controles.push(ok(`Tient dans une laize de ${laize} cm`, o.plan.ok, o.plan.ok ? `${(o.plan.metrage / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} m de tissu` : 'pièce trop large, choisir plus large ou ajouter une couture'));
     o.reglages = r0; o.modele = modele; o.nom = M.nom; o.techniques = liste.filter((_, i) => !o.echecs.includes(i));
     o.fournitures = [...M.fournitures(r, o).filter(f => !(o.sansZip && /Fermeture/.test(f))), ...['doublure', 'contraste'].flatMap(t => { const L = o.pieces.filter(p => p.tissu === t); return L.length ? [`${t === 'doublure' ? 'Doublure' : 'Tissu contraste'} : ${(planCoupe(L, laize * 10).metrage / 100).toLocaleString('fr-FR')} m en ${laize} cm`] : []; }), ...(c?._f || [])];
-    const g = M.gamme(r).filter(Boolean).filter(x => !(o.sansZip && /fermeture/i.test(x))); o.gamme = c ? [...c._av, ...g.slice(0, -1), ...c._ap, ...g.slice(-1)] : g;
+    const g = M.gamme(r).filter(Boolean).filter(x => !(o.sansZip && /fermeture/i.test(x))); o.gamme = [...new Set(c ? [...c._av, ...g.slice(0, -1), ...c._ap, ...g.slice(-1)] : g)];
     if (M.vue) { const v = M.vue(o, r, m, 'devant'); if (v) o.vues = { devant: v, dos: M.vue(o, r, m, 'dos') }; }
     return o;
   }
   /* Après les techniques : les bords qui se cousent ensemble ont-ils encore la même longueur ? */
   function verifie(o, modele, m) {
-    const T = (id, n) => o.pieces.filter(p => p.id === id && !p.tissu || p.id === id && p.tissu === 'contraste').reduce((s, p) => s + (n === 'cote' ? p.comp || 0 : 0) + p.segs.filter(x => x.n === n).reduce((a, x) => a + long(x.pts), 0), 0);
+    const T = (id, n) => o.pieces.filter(p => p.id === id && !p.tissu || p.id === id && p.tissu === 'contraste').reduce((s, p) => s + (p.plat ? .5 : 1) * p.segs.filter(x => x.n === n).reduce((a, x) => a + long(x.pts), 0) + (n === 'cote' ? (p.comp || 0) * (p.moitie || 1) : 0), 0);
     if (!o.pieces.some(p => p.id === 'dos')) return;
     [['cote', 'Côté devant = côté dos'], ['epaule', 'Épaule devant = dos'], ['entrejambe', 'Entrejambe devant = dos']].forEach(([n, nom]) => { const a = T('devant', n), b = T('dos', n); if (!a && !b) return; const e = Math.abs(a - b), k = o.controles.find(c => c.nom === nom), d = { nom, ok: e < 4, detail: e < 4 ? `écart ${e.toFixed(1).replace('.', ',')} mm` : `${cm(a)} contre ${cm(b)} : reporter le même changement sur l’autre pièce` }; if (k) Object.assign(k, d); else if (n !== 'epaule' || ['kimono', 'corsage'].includes(modele)) o.controles.push(d); });
     if (['kimono', 'corsage'].includes(modele)) { const e = 2 * (T('devant', 'encolure') + T('dos', 'encolure')), t = o.tete ?? (m.poitrine < 700 ? 560 : 600), k = o.controles.find(c => /tête/.test(c.nom)), ouvert = o.ouverte || o.pieces.some(p => p.id === 'devant' && p.segs.some(s => s.n === 'parementure' || s.t === 'fermeture')); o.encolure = e; if (k) Object.assign(k, { ok: ouvert || e >= t - 2, detail: ouvert ? 'avec une ouverture' : `encolure ${cm(e)}` }); }
@@ -361,8 +361,8 @@ const Moteur = (() => {
     pages.push({ k, ...A });
     // coupe et montage
     k = crayon(); y = 22; k.texte('Coupe et montage', 15, y, 8, { gras: true }); y += 11;
-    y = k.para(`Tissu endroit contre endroit, laize ${cfg.laize} cm. ` + (o.plan.bords ? 'En haut : lisières ramenées au milieu, un pli de chaque côté. Dessous : pli à gauche.' : 'Le pli est à gauche.'), 15, y, 180, 3.8);
-    const s = Math.min(88 / o.plan.w, 235 / o.plan.h); k.trait([P(15, y), P(15 + o.plan.w * s, y), P(15 + o.plan.w * s, y + o.plan.h * s), P(15, y + o.plan.h * s)], { e: .2, ferme: true, c: '.5 .5 .5' }); k.trait([P(15, y), P(15, y + o.plan.h * s)], { e: .8 }); if (o.plan.bords) k.trait([P(15 + o.plan.w * s, y), P(15 + o.plan.w * s, y + o.plan.yd * s)], { e: .8 }); mini(k, o.plan.pos, 15, y, s);
+    y = k.para(!o.plan.pos.length ? `Tissu déplié en une seule épaisseur, laize ${cfg.laize} cm.` : `Tissu endroit contre endroit, laize ${cfg.laize} cm. ` + (o.plan.bords ? 'En haut : lisières ramenées au milieu, un pli de chaque côté. Dessous : pli à gauche.' : 'Le pli est à gauche.'), 15, y, 180, 3.8);
+    const Q2 = o.planPlat, s = Math.min(88 / Math.max(o.plan.w, Q2 ? Q2.w : 0), (Q2 ? 222 : 235) / (o.plan.h + (Q2 ? Q2.h : 0))); if (Q2) { const y2 = y + o.plan.h * s + (o.plan.pos.length ? 9 : 4); k.texte(`Tissu déplié, endroit vers vous : ${(Q2.metrage / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} m`, 15, y2 - 2.5, 3.4, { gras: true }); k.trait([P(15, y2), P(15 + Q2.w * s, y2), P(15 + Q2.w * s, y2 + Q2.h * s), P(15, y2 + Q2.h * s)], { e: .2, ferme: true, c: '.5 .5 .5' }); mini(k, Q2.pos, 15, y2, s); } if (o.plan.pos.length) k.trait([P(15, y), P(15 + o.plan.w * s, y), P(15 + o.plan.w * s, y + o.plan.h * s), P(15, y + o.plan.h * s)], { e: .2, ferme: true, c: '.5 .5 .5' }); if (o.plan.pos.length) k.trait([P(15, y), P(15, y + o.plan.h * s)], { e: .8 }); if (o.plan.bords) k.trait([P(15 + o.plan.w * s, y), P(15 + o.plan.w * s, y + o.plan.yd * s)], { e: .8 }); mini(k, o.plan.pos, 15, y, s);
     let gx = 112, gl = 82; const saut = h => { if (yy + h < 284) return; pages.push({ k, ...A }); k = crayon(); gx = 15; gl = 180; yy = 24; };
     let yy = bloc('Montage', 112, y + 2); o.gamme.forEach((g, i) => { saut(larg(g, 3.8) / (gl - 8) * 5.4 + 8); k.texte(i + 1 + '.', gx, yy, 3.8, { gras: true }); yy = k.para(g, gx + 7, yy, gl - 8, 3.8) + 1.5; });
     if (o.notes.length) { saut(30); yy = bloc('À régler à la main, non calculé', gx, yy + 4); o.notes.forEach(n => { saut(16); yy = k.para('• ' + n, gx, yy, gl, 3.8) + 1; }); }

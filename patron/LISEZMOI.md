@@ -30,3 +30,7 @@ Une entrée dans `T`, fichier `techniques.js` : nom, modèles concernés, param�
 ## Forme et contrôle des modifications
 
 Le réglage `forme` et la technique `contour` (points ou trait fermé) redessinent sacs, pièces plates, maniques et paniers ; soufflets et fonds se recalculent. Après chaque demande, `empreinte()` compare les pièces avant et après : si le tracé n'a pas bougé, l'IA est relancée une fois, puis l'échec est affiché. L'écran liste les changements constatés, pas ceux annoncés par l'IA.
+
+## Asymétrie
+
+`asymetrie` (ourlet en biais, une épaule, une manche, rabat, coupe libre) passe en dernier, phase `asym` : les pièces au pli sont dépliées, recoupées, et le dos est inversé par rapport au devant. `clips` cache la même zone sur le croquis. Les pièces dépliées ont leur propre plan de coupe, `planPlat`. `plongeant` vaut pour toutes les jupes et robes, `contour` accepte `symetrie: non`, `piece_libre` accepte des points.
